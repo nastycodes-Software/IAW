@@ -1,0 +1,201 @@
+import type { ToolSpec } from '../providers/types';
+
+/**
+ * Tool catalogue exposed to the model. Element references (`ref`) come from
+ * page snapshots (e.g. "e12"); they survive DOM re-renders where possible.
+ */
+
+const ref = { type: 'string', description: 'Element reference from the page snapshot, e.g. "e12".' } as const;
+
+export const PAGE_TOOLS: ToolSpec[] = [
+  {
+    name: 'get_page',
+    description:
+      'Observe the current page: URL, title, scroll position and a compact outline of visible content and interactive elements with refs. Call this first and after anything changes the page.',
+    parameters: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', description: 'Optional ref of a container to restrict the outline to.' },
+        full_page: { type: 'boolean', description: 'Include content outside the viewport (default true).' },
+      },
+    },
+  },
+  {
+    name: 'find',
+    description: 'Find elements by visible text, label, placeholder or role. Returns matching refs. Cheaper than get_page on large pages.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Text to search for (case-insensitive).' },
+        role: { type: 'string', description: 'Optional role filter, e.g. button, link, textbox, checkbox.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'read_text',
+    description: 'Read the text content of the page (main content) or of one element. Supports paging via offset for long pages.',
+    parameters: {
+      type: 'object',
+      properties: { ref, offset: { type: 'number', description: 'Character offset to continue from.' } },
+    },
+  },
+  {
+    name: 'click',
+    description: 'Click an element. The result reports what changed (navigation, dialogs, element state).',
+    parameters: { type: 'object', properties: { ref }, required: ['ref'] },
+  },
+  {
+    name: 'type_text',
+    description: 'Type text into an input, textarea or editable element. Replaces existing content unless append is true. The result reports the field value after typing.',
+    parameters: {
+      type: 'object',
+      properties: {
+        ref,
+        text: { type: 'string' },
+        append: { type: 'boolean', description: 'Append instead of replacing (default false).' },
+        submit: { type: 'boolean', description: 'Press Enter afterwards (may submit a form).' },
+      },
+      required: ['ref', 'text'],
+    },
+  },
+  {
+    name: 'press_key',
+    description: 'Press a key (Enter, Escape, Tab, ArrowDown, …) on an element or the focused element. Supports modifiers like "Control+a".',
+    parameters: { type: 'object', properties: { key: { type: 'string' }, ref }, required: ['key'] },
+  },
+  {
+    name: 'select_option',
+    description: 'Choose an option of a native <select> by visible label or value. For custom dropdowns, click them instead.',
+    parameters: { type: 'object', properties: { ref, option: { type: 'string' } }, required: ['ref', 'option'] },
+  },
+  {
+    name: 'set_checked',
+    description: 'Check or uncheck a checkbox, radio button or switch.',
+    parameters: { type: 'object', properties: { ref, checked: { type: 'boolean' } }, required: ['ref', 'checked'] },
+  },
+  {
+    name: 'hover',
+    description: 'Move the pointer over an element (reveals menus/tooltips).',
+    parameters: { type: 'object', properties: { ref }, required: ['ref'] },
+  },
+  {
+    name: 'scroll',
+    description: 'Scroll the page or a scrollable element, or scroll an element into view.',
+    parameters: {
+      type: 'object',
+      properties: {
+        direction: { type: 'string', enum: ['up', 'down', 'top', 'bottom'] },
+        ref: { type: 'string', description: 'Element to scroll into view, or scrollable container when direction is given.' },
+        amount: { type: 'number', description: 'Viewport fractions to scroll (default 0.8).' },
+      },
+    },
+  },
+  {
+    name: 'wait_for',
+    description: 'Wait until text appears/disappears on the page, or for a fixed time (max 10 s).',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string' },
+        gone: { type: 'boolean', description: 'Wait for the text to disappear instead.' },
+        seconds: { type: 'number' },
+      },
+    },
+  },
+  {
+    name: 'get_selection',
+    description: 'Get the text currently selected by the user, with surrounding context.',
+    parameters: { type: 'object', properties: {} },
+  },
+];
+
+export const BROWSER_TOOLS: ToolSpec[] = [
+  {
+    name: 'navigate',
+    description: 'Open an http(s) URL in the current tab and wait for it to load.',
+    parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+  },
+  {
+    name: 'go_back',
+    description: 'Go back in the tab history.',
+    parameters: { type: 'object', properties: {} },
+  },
+];
+
+export const SCREENSHOT_TOOL: ToolSpec = {
+  name: 'screenshot',
+  description: 'Capture the visible part of the page as an image. Use only when visual layout matters (charts, images, canvas, ambiguous UI); prefer get_page.',
+  parameters: { type: 'object', properties: {} },
+};
+
+export const AGENT_TOOLS: ToolSpec[] = [
+  {
+    name: 'update_plan',
+    description: 'Record or update your step-by-step plan for multi-step tasks. Shown to the user as progress. Keep steps short.',
+    parameters: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              text: { type: 'string' },
+              status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'skipped', 'failed'] },
+            },
+            required: ['text', 'status'],
+          },
+        },
+      },
+      required: ['steps'],
+    },
+  },
+];
+
+/** Tools that change page or browser state (need verification and permission checks). */
+export const ACTION_TOOLS = new Set(['click', 'type_text', 'press_key', 'select_option', 'set_checked', 'navigate', 'go_back']);
+/** Tools whose result is a page observation that goes stale. */
+export const OBSERVATION_TOOLS = new Set(['get_page', 'find', 'read_text', 'screenshot']);
+
+export function toolTitle(name: string, args: Record<string, unknown>, target?: string): string {
+  const t = target ?? (typeof args.ref === 'string' ? args.ref : '');
+  const s = (v: unknown) => (typeof v === 'string' ? v : '');
+  const clip = (v: string, n = 48) => (v.length > n ? `${v.slice(0, n)}…` : v);
+  switch (name) {
+    case 'get_page':
+      return 'Read page';
+    case 'find':
+      return `Find “${clip(s(args.query))}”`;
+    case 'read_text':
+      return t ? `Read text of ${t}` : 'Read page text';
+    case 'click':
+      return `Click ${t}`;
+    case 'type_text':
+      return `Type “${clip(s(args.text), 32)}” into ${t}`;
+    case 'press_key':
+      return `Press ${s(args.key)}${t ? ` on ${t}` : ''}`;
+    case 'select_option':
+      return `Select “${clip(s(args.option))}” in ${t}`;
+    case 'set_checked':
+      return `${args.checked ? 'Check' : 'Uncheck'} ${t}`;
+    case 'hover':
+      return `Hover ${t}`;
+    case 'scroll':
+      return args.direction ? `Scroll ${s(args.direction)}` : `Scroll to ${t}`;
+    case 'wait_for':
+      return args.text ? `Wait for “${clip(s(args.text))}”${args.gone ? ' to disappear' : ''}` : `Wait ${String(args.seconds ?? 1)}s`;
+    case 'get_selection':
+      return 'Read selection';
+    case 'navigate':
+      return `Open ${clip(s(args.url), 60)}`;
+    case 'go_back':
+      return 'Go back';
+    case 'screenshot':
+      return 'Take screenshot';
+    case 'update_plan':
+      return 'Update plan';
+    default:
+      return name;
+  }
+}
