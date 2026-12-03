@@ -1,0 +1,221 @@
+import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
+import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, typeText } from './dom/actions';
+import { elementFacts } from './dom/facts';
+import { describeEffects, withEffects } from './dom/observe';
+import type { RefRegistry } from './dom/refs';
+import { collapse, deepActiveElement, describeElement } from './dom/semantics';
+import { pageHeader, snapshot } from './dom/snapshot';
+import { findElements, readText, selectionInfo } from './dom/text';
+import type { AgentIndicator } from './indicator';
+
+/** Executes page tools inside the content script. Never throws: errors become failed results. */
+
+export interface PageToolEnv {
+  refs: RefRegistry;
+  indicator: AgentIndicator;
+  redactValues: () => boolean;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+class ToolInputError extends Error {}
+
+function resolveRef(env: PageToolEnv, args: Record<string, unknown>, required = true): { el: Element; note: string } | null {
+  const ref = str(args.ref);
+  if (!ref) {
+    if (required) throw new ToolInputError('Missing "ref". Use a ref from get_page or find.');
+    return null;
+  }
+  const res = env.refs.resolve(ref);
+  if ('error' in res) throw new ToolInputError(res.error);
+  return { el: res.el, note: res.recovered ? `(Note: ${ref} was re-rendered by the page and has been re-located.)\n` : '' };
+}
+
+export async function preflightTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolPreflight> {
+  const pf: ToolPreflight = { pageUrl: location.href };
+  const ref = str(args.ref);
+  let el: Element | null = null;
+  if (ref) {
+    const res = env.refs.resolve(ref);
+    if ('error' in res) throw new ToolInputError(res.error);
+    el = res.el;
+  } else if (name === 'press_key') el = deepActiveElement();
+  if (el) {
+    pf.target = describeElement(el);
+    pf.facts = elementFacts(el);
+    if (name === 'press_key' || name === 'type_text') {
+      const key = str(args.key)?.toLowerCase();
+      pf.submitsForm = (name === 'type_text' ? args.submit === true : key === 'enter' || key === 'return') && enterSubmitsForm(el);
+    }
+  }
+  return pf;
+}
+
+/** Explains why a form did not submit (native constraint validation). */
+function formValidityNote(el: Element): string {
+  const form = formOf(el);
+  if (!form || !form.isConnected || form.noValidate || form.checkValidity()) return '';
+  const invalid = [...form.elements]
+    .filter((c): c is HTMLInputElement => 'validity' in c && !(c as HTMLInputElement).validity.valid)
+    .slice(0, 6)
+    .map((c) => `${describeElement(c)}: ${c.validationMessage}`);
+  return invalid.length ? `\nThe form has invalid fields and the browser will not submit it:\n- ${invalid.join('\n- ')}` : '';
+}
+
+async function act(env: PageToolEnv, el: Element, label: string, fn: () => Promise<void> | void, warnIfNoChange = true, checkForm = false) {
+  env.indicator.pointAt(el, label);
+  await new Promise((r) => setTimeout(r, env.indicator.reducedMotion || !env.indicator.enabled ? 0 : 220));
+  const effects = await withEffects(el, fn, { redactValues: env.redactValues() });
+  const formNote = checkForm && el.isConnected && effects.urlAfter === effects.urlBefore ? formValidityNote(el) : '';
+  return { effects, text: describeEffects(effects, warnIfNoChange && !formNote) + formNote };
+}
+
+export async function runPageTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  switch (name) {
+    case 'get_page': {
+      const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;
+      const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues() });
+      const sel = selectionInfo();
+      const output = `${pageHeader()}\n${sel ? `Selected text: “${collapse(sel.text, 300)}”\n` : ''}\n${scope?.note ?? ''}${snap.text || '(no visible content)'}`;
+      return { ok: true, output, summary: `${snap.interactiveCount} interactive elements${snap.truncated ? ' (truncated)' : ''}` };
+    }
+    case 'find': {
+      const query = str(args.query);
+      if (!query) throw new ToolInputError('Missing "query".');
+      const matches = findElements(env.refs, query, str(args.role));
+      if (matches.length === 0) return { ok: true, output: `No elements matching "${query}". Try a different wording, get_page, or scroll.`, summary: 'No matches' };
+      return { ok: true, output: matches.map((m) => `[${m.ref}] ${m.line}`).join('\n'), summary: `${matches.length} match${matches.length === 1 ? '' : 'es'}` };
+    }
+    case 'read_text': {
+      const target = resolveRef(env, args, false);
+      const { text, total, nextOffset } = readText(target?.el ?? null, num(args.offset) ?? 0);
+      const tail = nextOffset !== null ? `\n[… ${total - nextOffset} more characters. Call read_text with offset ${nextOffset} to continue.]` : '';
+      return { ok: true, output: `${target?.note ?? ''}${text || '(no text)'}${tail}`, summary: `${text.length.toLocaleString()} of ${total.toLocaleString()} characters` };
+    }
+    case 'get_selection': {
+      const sel = selectionInfo();
+      if (!sel) return { ok: true, output: 'No text is selected.', summary: 'Nothing selected' };
+      return { ok: true, output: `Selected text:\n${sel.text}\n\nSurrounding context:\n${sel.context}`, summary: `${sel.text.length} characters selected` };
+    }
+    case 'click': {
+      const { el, note } = resolveRef(env, args)!;
+      const desc = describeElement(el);
+      const { text } = await act(env, el, `Click ${desc}`, () => click(el), true, elementFacts(el).isSubmit);
+      return { ok: true, output: `${note}Clicked ${desc}.\n${text}`, summary: `Clicked ${desc}` };
+    }
+    case 'hover': {
+      const { el, note } = resolveRef(env, args)!;
+      const desc = describeElement(el);
+      const { text } = await act(env, el, `Hover ${desc}`, () => hover(el), false);
+      return { ok: true, output: `${note}Hovering ${desc}.\n${text}`, summary: `Hovered ${desc}` };
+    }
+    case 'type_text': {
+      const { el, note } = resolveRef(env, args)!;
+      const value = str(args.text);
+      if (value === undefined) throw new ToolInputError('Missing "text".');
+      let field: HTMLElement | null = null;
+      const { text } = await act(
+        env,
+        el,
+        `Type into ${describeElement(el)}`,
+        async () => {
+          field = await typeText(el, value, args.append === true);
+          if (args.submit === true) await pressKey('Enter', field);
+        },
+        false,
+      );
+      const f = field as HTMLElement | null;
+      const actual = f && f.isConnected ? currentValue(f) : null;
+      const isPassword = f instanceof HTMLInputElement && f.type === 'password';
+      const expected = args.append === true ? null : value;
+      const matches = actual === null || expected === null || actual.trim() === expected.trim() || args.submit === true;
+      const shown = isPassword ? `[hidden, ${actual?.length ?? 0} chars]` : JSON.stringify(collapse(actual ?? '', 300));
+      const verdict = actual === null ? 'The field is no longer on the page.' : `Field value is now ${shown}.`;
+      const warn = matches ? '' : '\nWARNING: the field value differs from the requested text – the page may have reformatted or rejected the input.';
+      return {
+        ok: matches,
+        output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${text ? `\n${text}` : ''}`,
+        summary: matches ? `Typed ${value.length} characters` : 'Value differs after typing',
+      };
+    }
+    case 'press_key': {
+      const key = str(args.key);
+      if (!key) throw new ToolInputError('Missing "key".');
+      const target = resolveRef(env, args, false);
+      const anchor = target?.el ?? deepActiveElement() ?? document.body;
+      let pressedOn: Element = anchor;
+      const { text } = await act(
+        env,
+        anchor,
+        `Press ${key}`,
+        async () => {
+          pressedOn = await pressKey(key, target?.el);
+        },
+        true,
+        /^(enter|return)$/i.test(key) && enterSubmitsForm(anchor),
+      );
+      return { ok: true, output: `${target?.note ?? ''}Pressed ${key} on ${describeElement(pressedOn)}.\n${text}`, summary: `Pressed ${key}` };
+    }
+    case 'select_option': {
+      const { el, note } = resolveRef(env, args)!;
+      const option = str(args.option);
+      if (!option) throw new ToolInputError('Missing "option".');
+      let chosen = '';
+      const { text } = await act(env, el, `Select ${option}`, () => void (chosen = selectOption(el, option)), false);
+      return { ok: true, output: `${note}Selected “${chosen}” in ${describeElement(el)}.\n${text}`, summary: `Selected “${chosen}”` };
+    }
+    case 'set_checked': {
+      const { el, note } = resolveRef(env, args)!;
+      const want = args.checked === true;
+      let after = !want;
+      const { text } = await act(env, el, want ? 'Check' : 'Uncheck', async () => {
+        after = await setChecked(el, want);
+      });
+      const ok = after === want;
+      return {
+        ok,
+        output: `${note}${describeElement(el)} is now ${after ? 'checked' : 'unchecked'}${ok ? '' : ' – the change did not take effect'}.\n${text}`,
+        summary: ok ? (want ? 'Checked' : 'Unchecked') : 'State unchanged',
+      };
+    }
+    case 'scroll': {
+      const target = resolveRef(env, args, false);
+      const dir = str(args.direction) as 'up' | 'down' | 'top' | 'bottom' | undefined;
+      if (dir && !['up', 'down', 'top', 'bottom'].includes(dir)) throw new ToolInputError('direction must be up, down, top or bottom.');
+      const msg = await scroll(dir, target?.el, num(args.amount));
+      return { ok: true, output: `${target?.note ?? ''}${msg}\n${pageHeader().split('\n')[2]}`, summary: msg.split(';')[0]! };
+    }
+    case 'wait_for': {
+      const text = str(args.text);
+      const seconds = Math.min(10, Math.max(0.1, num(args.seconds) ?? (text ? 10 : 1)));
+      const deadline = performance.now() + seconds * 1000;
+      if (!text) {
+        await new Promise((r) => setTimeout(r, seconds * 1000));
+        return { ok: true, output: `Waited ${seconds}s.`, summary: `Waited ${seconds}s` };
+      }
+      const needle = text.toLowerCase();
+      for (;;) {
+        const present = document.body.innerText.toLowerCase().includes(needle);
+        if (present !== (args.gone === true)) return { ok: true, output: `“${text}” ${args.gone ? 'is gone' : 'appeared'}.`, summary: args.gone ? 'Text gone' : 'Text appeared' };
+        if (performance.now() > deadline) return { ok: false, output: `Timed out after ${seconds}s: “${text}” ${args.gone ? 'is still present' : 'did not appear'}.`, summary: 'Timed out' };
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+    default:
+      throw new ToolInputError(`Tool "${name}" is not available in the page.`);
+  }
+}
+
+export async function handleToolRequest(env: PageToolEnv, name: string, args: Record<string, unknown>, preflight: boolean): Promise<PageToolResponse> {
+  try {
+    if (preflight) return { ok: true, preflight: await preflightTool(env, name, args) };
+    return { ok: true, result: await runPageTool(env, name, args) };
+  } catch (err) {
+    if (err instanceof ToolInputError || err instanceof ActionError) {
+      if (preflight) return { ok: false, error: err.message };
+      return { ok: true, result: { ok: false, output: err.message, summary: err.message.length > 80 ? `${err.message.slice(0, 79)}…` : err.message } };
+    }
+    return { ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
+  }
+}
