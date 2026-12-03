@@ -1,0 +1,339 @@
+import { AgentRuntime } from '../agent/runtime';
+import { createModelClient } from '../providers/registry';
+import type { ContentRequest, ServerMessage } from '../shared/messages';
+import { newId } from '../shared/ids';
+import { createLogger } from '../shared/logger';
+import {
+  applySessionEvent,
+  createSessionState,
+  isActive,
+  summarize,
+  type InvocationContext,
+  type SessionEvent,
+  type SessionState,
+  type SessionSummary,
+} from '../shared/session';
+import { loadSettings } from '../platform/settingsStore';
+import { secrets } from '../platform/secrets';
+import { history, type StoredSession } from '../platform/history';
+import { TabToolHost, ensureContentScript } from './tabTools';
+
+const log = createLogger('sessions');
+
+interface LiveSession {
+  state: SessionState;
+  runtime: AgentRuntime | null;
+  pendingConfirm: { id: string; resolve: (approved: boolean) => void } | null;
+  persistTimer?: ReturnType<typeof setTimeout>;
+  agentSnapshot?: StoredSession['agent'];
+}
+
+interface Subscriber {
+  port: chrome.runtime.Port;
+  sessionId?: string;
+  tabId?: number;
+  /** Overlay ports live inside the tab; workspace ports do not. */
+  inTab: boolean;
+}
+
+const titleFrom = (instruction: string) => {
+  const t = instruction.replace(/\s+/g, ' ').trim();
+  return t.length > 70 ? `${t.slice(0, 69)}…` : t || 'New task';
+};
+
+export class SessionManager {
+  private sessions = new Map<string, LiveSession>();
+  private tabSession = new Map<number, string>();
+  private subscribers = new Set<Subscriber>();
+  /** Tabs whose overlay should re-open after the agent navigates. */
+  private overlayWanted = new Set<number>();
+  private keepAlive: ReturnType<typeof setInterval> | undefined;
+
+  // ---------- subscriptions ----------
+
+  addPort(port: chrome.runtime.Port) {
+    const sub: Subscriber = { port, inTab: !!port.sender?.tab, tabId: port.sender?.tab?.id };
+    this.subscribers.add(sub);
+    port.onDisconnect.addListener(() => {
+      this.subscribers.delete(sub);
+      // Overlay went away while the agent is working in that tab (likely a navigation).
+      if (sub.inTab && sub.tabId !== undefined) {
+        const sid = this.tabSession.get(sub.tabId);
+        const s = sid ? this.sessions.get(sid) : undefined;
+        if (s && isActive(s.state.status)) this.overlayWanted.add(sub.tabId);
+      }
+    });
+    return sub;
+  }
+
+  subscribeTab(sub: Subscriber, tabId: number | undefined) {
+    // In-page clients may only ever see their own tab.
+    const tid = sub.inTab ? sub.port.sender?.tab?.id : (tabId ?? sub.tabId);
+    sub.tabId = tid;
+    sub.sessionId = undefined;
+    if (sub.inTab && tid !== undefined) this.overlayWanted.delete(tid);
+    const sid = tid !== undefined ? this.tabSession.get(tid) : undefined;
+    const s = sid ? this.sessions.get(sid) : undefined;
+    this.send(sub.port, { type: 'snapshot', session: s?.state ?? null, tabId: tid });
+  }
+
+  async subscribeSession(sub: Subscriber, sessionId: string) {
+    sub.sessionId = sessionId;
+    const live = this.sessions.get(sessionId) ?? (await this.restore(sessionId));
+    this.send(sub.port, { type: 'snapshot', session: live?.state ?? null });
+  }
+
+  newSession(sub: Subscriber, tabId?: number) {
+    const tid = tabId ?? sub.tabId;
+    if (tid !== undefined) this.tabSession.delete(tid);
+    sub.sessionId = undefined;
+    this.send(sub.port, { type: 'snapshot', session: null, tabId: tid });
+  }
+
+  private send(port: chrome.runtime.Port, msg: ServerMessage) {
+    try {
+      port.postMessage(msg);
+    } catch {
+      /* port closed */
+    }
+  }
+
+  private broadcast(s: LiveSession, msg: ServerMessage) {
+    for (const sub of this.subscribers) {
+      if (sub.sessionId === s.state.id || (!sub.sessionId && sub.tabId !== undefined && sub.tabId === s.state.tabId && this.tabSession.get(sub.tabId) === s.state.id)) {
+        this.send(sub.port, msg);
+      }
+    }
+  }
+
+  private hasViewer(s: LiveSession): boolean {
+    for (const sub of this.subscribers) if (sub.sessionId === s.state.id || (sub.tabId === s.state.tabId && !sub.sessionId)) return true;
+    return false;
+  }
+
+  /** In-page clients may only control sessions running in their own tab. */
+  canAccess(sub: Subscriber, sessionId: string): boolean {
+    if (!sub.inTab) return true;
+    return this.sessions.get(sessionId)?.state.tabId === sub.port.sender?.tab?.id;
+  }
+
+  // ---------- lifecycle ----------
+
+  async start(sub: Subscriber, instruction: string, context: InvocationContext | undefined, tabId: number | undefined, sessionId?: string) {
+    const tid = sub.inTab ? sub.port.sender?.tab?.id : (tabId ?? sub.tabId);
+    if (sub.inTab && sessionId && this.sessions.get(sessionId)?.state.tabId !== tid) sessionId = undefined;
+    if (!instruction.trim()) return;
+    let live = sessionId ? (this.sessions.get(sessionId) ?? (await this.restore(sessionId))) : undefined;
+    if (live?.runtime?.isBusy) {
+      this.send(sub.port, { type: 'error', message: 'This task is still running. Wait, pause or cancel it first.' });
+      return;
+    }
+    if (tid === undefined && !live?.state.tabId) {
+      this.send(sub.port, { type: 'error', message: 'No browser tab to work in.' });
+      return;
+    }
+    const workTab = live?.state.tabId ?? tid!;
+
+    if (!live) {
+      const state = createSessionState({ id: newId('s_'), title: titleFrom(instruction), tabId: workTab, url: context?.url ?? '', createdAt: Date.now(), providerName: '', model: '' });
+      live = { state, runtime: null, pendingConfirm: null };
+      this.sessions.set(state.id, live);
+    } else if (live.state.tabId !== workTab) {
+      // Follow-up from another tab: continue the conversation there.
+      this.applyEvent(live, { type: 'meta', patch: { tabId: workTab } });
+    }
+    this.tabSession.set(workTab, live.state.id);
+    if (!sub.sessionId) sub.tabId = workTab;
+    this.broadcast(live, { type: 'snapshot', session: live.state });
+    if (sub.inTab && sub.tabId === workTab) this.overlayWanted.delete(workTab);
+
+    try {
+      live.runtime ??= await this.createRuntime(live);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.applyEvent(live, { type: 'item', item: { id: newId('n_'), kind: 'user', at: Date.now(), text: instruction, context } });
+      this.applyEvent(live, { type: 'item', item: { id: newId('n_'), kind: 'notice', at: Date.now(), level: 'error', text: message } });
+      this.applyEvent(live, { type: 'status', status: 'failed', error: message });
+      return;
+    }
+    const tab = await chrome.tabs.get(workTab).catch(() => null);
+    this.applyEvent(live, { type: 'meta', patch: { url: tab?.url ?? context?.url ?? live.state.url } });
+    void live.runtime.run(instruction, context).catch((err: unknown) => log.error('run failed', err));
+  }
+
+  control(sessionId: string, action: 'pause' | 'resume' | 'cancel' | 'retry') {
+    const live = this.sessions.get(sessionId);
+    if (!live) return;
+    const rt = live.runtime;
+    switch (action) {
+      case 'pause':
+        rt?.pause();
+        break;
+      case 'resume':
+        rt?.resume();
+        break;
+      case 'cancel':
+        if (live.pendingConfirm) {
+          live.pendingConfirm.resolve(false);
+          live.pendingConfirm = null;
+        }
+        rt?.cancel();
+        break;
+      case 'retry':
+        void (async () => {
+          try {
+            live.runtime ??= await this.createRuntime(live);
+            if (!live.runtime.isBusy) await live.runtime.retry();
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.applyEvent(live, { type: 'item', item: { id: newId('n_'), kind: 'notice', at: Date.now(), level: 'error', text: message } });
+            this.applyEvent(live, { type: 'status', status: 'failed', error: message });
+          }
+        })();
+        break;
+    }
+  }
+
+  confirm(sessionId: string, requestId: string, approved: boolean) {
+    const live = this.sessions.get(sessionId);
+    if (live?.pendingConfirm?.id === requestId) {
+      live.pendingConfirm.resolve(approved);
+      live.pendingConfirm = null;
+    }
+  }
+
+  onTabRemoved(tabId: number) {
+    const sid = this.tabSession.get(tabId);
+    this.tabSession.delete(tabId);
+    this.overlayWanted.delete(tabId);
+    if (sid) this.control(sid, 'cancel');
+  }
+
+  /** Called when a tab finished loading: restores the overlay and the activity indicator for running tasks. */
+  async onTabLoaded(tabId: number) {
+    const sid = this.tabSession.get(tabId);
+    const live = sid ? this.sessions.get(sid) : undefined;
+    if (!live || !isActive(live.state.status)) return;
+    try {
+      await ensureContentScript(tabId);
+      await this.notifyTab(tabId, { type: 'iaw.agentState', active: true });
+      if (this.overlayWanted.has(tabId)) {
+        this.overlayWanted.delete(tabId);
+        await this.notifyTab(tabId, { type: 'iaw.invoke', source: 'action' });
+      }
+    } catch {
+      /* protected page */
+    }
+  }
+
+  async listSessions(): Promise<SessionSummary[]> {
+    const stored = await history.list().catch(() => [] as SessionSummary[]);
+    const live = [...this.sessions.values()].map((s) => summarize(s.state));
+    const byId = new Map(stored.map((s) => [s.id, s]));
+    for (const s of live) byId.set(s.id, s);
+    return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  async deleteSession(id: string) {
+    const live = this.sessions.get(id);
+    if (live) {
+      this.control(id, 'cancel');
+      this.sessions.delete(id);
+      for (const [tab, sid] of this.tabSession) if (sid === id) this.tabSession.delete(tab);
+    }
+    await history.remove(id);
+  }
+
+  async clearHistory() {
+    for (const [id, s] of this.sessions) if (!isActive(s.state.status)) this.sessions.delete(id);
+    await history.clear();
+  }
+
+  // ---------- internals ----------
+
+  private async notifyTab(tabId: number, msg: ContentRequest) {
+    await chrome.tabs.sendMessage(tabId, msg, { frameId: 0 }).catch(() => undefined);
+  }
+
+  private async restore(sessionId: string): Promise<LiveSession | undefined> {
+    const stored = await history.get(sessionId).catch(() => undefined);
+    if (!stored) return undefined;
+    const state = isActive(stored.state.status) ? { ...stored.state, status: 'failed' as const, error: 'Interrupted (the browser or extension restarted).', pendingConfirmation: null } : stored.state;
+    const live: LiveSession = { state, runtime: null, pendingConfirm: null, agentSnapshot: stored.agent };
+    this.sessions.set(sessionId, live);
+    return live;
+  }
+
+  private async createRuntime(live: LiveSession): Promise<AgentRuntime> {
+    const settings = await loadSettings();
+    const provider = settings.providers.find((p) => p.id === settings.activeProviderId);
+    if (!provider) throw new Error('No AI provider is configured. Open IAW settings → Providers to add one.');
+    if (!provider.defaultModel) throw new Error(`No model selected for ${provider.name}. Choose a model in IAW settings → Providers.`);
+    const apiKey = await secrets.get(provider.id);
+    const client = createModelClient(provider, { apiKey });
+    const tabId = live.state.tabId;
+    if (tabId === null) throw new Error('This task is not attached to a tab.');
+    this.applyEvent(live, { type: 'meta', patch: { providerName: provider.name, model: provider.defaultModel } });
+    return new AgentRuntime(
+      {
+        client,
+        tools: new TabToolHost(tabId),
+        config: {
+          model: provider.defaultModel,
+          temperature: provider.params.temperature,
+          maxTokens: provider.params.maxTokens,
+          maxSteps: settings.agent.maxSteps,
+          maxDurationMs: settings.agent.maxDurationSec * 1000,
+          policy: { autonomy: settings.agent.autonomy, confirm: settings.agent.confirm },
+          customInstructions: settings.agent.customInstructions,
+          allowScreenshots: settings.agent.allowScreenshots,
+        },
+        emit: (e) => this.applyEvent(live, e),
+        confirm: (request, signal) =>
+          new Promise<boolean>((resolve) => {
+            live.pendingConfirm = { id: request.id, resolve };
+            signal.addEventListener('abort', () => resolve(false), { once: true });
+            // Make sure the user sees the request even if no IAW UI is open.
+            if (!this.hasViewer(live) && live.state.tabId !== null) void this.notifyTab(live.state.tabId, { type: 'iaw.invoke', source: 'action' });
+          }),
+      },
+      live.agentSnapshot,
+    );
+  }
+
+  private applyEvent(live: LiveSession, event: SessionEvent) {
+    live.state = applySessionEvent(live.state, event);
+    this.broadcast(live, { type: 'event', sessionId: live.state.id, event });
+    if (event.type === 'status') this.onStatus(live);
+    this.schedulePersist(live, event.type === 'status' && !isActive(event.status));
+  }
+
+  private onStatus(live: LiveSession) {
+    const active = isActive(live.state.status);
+    if (live.state.tabId !== null) void this.notifyTab(live.state.tabId, { type: 'iaw.agentState', active });
+    if (!active && live.state.tabId !== null) this.overlayWanted.delete(live.state.tabId);
+    this.updateKeepAlive();
+  }
+
+  /** MV3 service workers sleep after ~30 s idle; extension API calls keep them alive while tasks run. */
+  private updateKeepAlive() {
+    const anyActive = [...this.sessions.values()].some((s) => isActive(s.state.status));
+    if (anyActive && !this.keepAlive) this.keepAlive = setInterval(() => void chrome.runtime.getPlatformInfo(), 20_000);
+    if (!anyActive && this.keepAlive) {
+      clearInterval(this.keepAlive);
+      this.keepAlive = undefined;
+    }
+  }
+
+  private schedulePersist(live: LiveSession, immediate: boolean) {
+    clearTimeout(live.persistTimer);
+    const run = async () => {
+      const settings = await loadSettings();
+      if (!settings.history.enabled) return;
+      const agent = live.runtime?.snapshot() ?? live.agentSnapshot;
+      await history.put({ id: live.state.id, updatedAt: live.state.updatedAt, state: { ...live.state, pendingConfirmation: null }, agent });
+      if (immediate) await history.prune(settings.history.retentionDays, settings.history.maxSessions);
+    };
+    live.persistTimer = setTimeout(() => void run().catch((err: unknown) => log.warn('persist failed', err)), immediate ? 0 : 1000);
+  }
+}
