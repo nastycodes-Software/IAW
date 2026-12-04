@@ -1,0 +1,394 @@
+import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../ui/styles.css';
+import {
+  formatHotkey,
+  RISK_CATEGORIES,
+  RISK_CATEGORY_LABELS,
+  type Accent,
+  type Autonomy,
+  type Hotkey,
+  type Settings,
+} from '../shared/settings';
+import { updateSettings } from '../platform/settingsStore';
+import { Button, Card, Input, Kbd, Row, Segmented, Select, Switch, Textarea, cx } from '../ui/components';
+import { IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IconSpark } from '../ui/icons';
+import { PageRoot } from '../ui/page';
+import { ProvidersSection } from './Providers';
+
+type SectionId = 'providers' | 'agent' | 'shortcuts' | 'privacy' | 'appearance' | 'history';
+const SECTIONS: { id: SectionId; label: string; icon: ComponentType<{ size?: number }> }[] = [
+  { id: 'providers', label: 'AI providers', icon: IconCpu },
+  { id: 'agent', label: 'Agent & safety', icon: IconShield },
+  { id: 'shortcuts', label: 'Shortcuts & cursor', icon: IconKeyboard },
+  { id: 'privacy', label: 'Privacy & context', icon: IconLock },
+  { id: 'appearance', label: 'Appearance', icon: IconPalette },
+  { id: 'history', label: 'History & data', icon: IconHistory },
+];
+
+const save = (fn: (s: Settings) => void) => void updateSettings(fn);
+
+function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="animate-in">
+      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      <div className="mt-6 space-y-6">{children}</div>
+    </section>
+  );
+}
+
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <Card className="px-5 py-1">
+      {title && <div className="pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-subtle">{title}</div>}
+      <div className="divide-y divide-line">{children}</div>
+    </Card>
+  );
+}
+
+function AgentSection({ s }: { s: Settings }) {
+  const [instructions, setInstructions] = useState(s.agent.customInstructions);
+  useEffect(() => setInstructions(s.agent.customInstructions), [s.agent.customInstructions]);
+  return (
+    <Section title="Agent & safety" description="How independently IAW works, and which actions always need your approval.">
+      <Group title="Autonomy">
+        <div className="py-4">
+          <Segmented<Autonomy>
+            label="Autonomy"
+            value={s.agent.autonomy}
+            onChange={(v) => save((d) => void (d.agent.autonomy = v))}
+            options={[
+              { value: 'confirm_all', label: 'Ask before every action' },
+              { value: 'confirm_consequential', label: 'Ask for consequential actions' },
+              { value: 'autonomous', label: 'Autonomous' },
+            ]}
+          />
+          <p className="mt-2 text-xs text-subtle">
+            {s.agent.autonomy === 'confirm_all'
+              ? 'Every click, input and navigation waits for your approval. Reading the page never does.'
+              : s.agent.autonomy === 'autonomous'
+                ? 'IAW acts without asking, except for purchases, payments and credentials, which always require approval.'
+                : 'IAW acts freely but asks before the kinds of actions selected below.'}
+          </p>
+        </div>
+      </Group>
+      <Group title="Always confirm">
+        {RISK_CATEGORIES.map((c) => {
+          const meta = RISK_CATEGORY_LABELS[c];
+          return (
+            <Row key={c} title={meta.label} description={`${meta.description}${meta.locked ? ' Always confirmed.' : ''}`}>
+              <Switch
+                label={meta.label}
+                checked={s.agent.confirm[c]}
+                disabled={meta.locked || s.agent.autonomy !== 'confirm_consequential'}
+                onChange={(v) => save((d) => void (d.agent.confirm[c] = v))}
+              />
+            </Row>
+          );
+        })}
+      </Group>
+      <Group title="Limits">
+        <Row title="Maximum steps per task" description="Model calls per run before IAW pauses with a retry option.">
+          <Input type="number" min={1} max={200} className="!w-24" value={s.agent.maxSteps} onChange={(e) => save((d) => void (d.agent.maxSteps = Number(e.target.value)))} />
+        </Row>
+        <Row title="Maximum duration (seconds)">
+          <Input type="number" min={30} max={3600} className="!w-24" value={s.agent.maxDurationSec} onChange={(e) => save((d) => void (d.agent.maxDurationSec = Number(e.target.value)))} />
+        </Row>
+        <Row title="Allow screenshots" description="Lets vision-capable models look at the visible page when the DOM is not enough.">
+          <Switch label="Allow screenshots" checked={s.agent.allowScreenshots} onChange={(v) => save((d) => void (d.agent.allowScreenshots = v))} />
+        </Row>
+      </Group>
+      <Group title="Custom instructions">
+        <div className="py-4">
+          <Textarea
+            rows={4}
+            value={instructions}
+            maxLength={4000}
+            onChange={(e) => setInstructions(e.target.value)}
+            onBlur={() => save((d) => void (d.agent.customInstructions = instructions))}
+            placeholder="E.g. Answer in German. Prefer concise bullet points. My name is …"
+          />
+          <p className="mt-1.5 text-xs text-subtle">Added to every task. Saved when you leave the field.</p>
+        </div>
+      </Group>
+    </Section>
+  );
+}
+
+function HotkeyRecorder({ value, onChange }: { value: Hotkey; onChange: (h: Hotkey) => void }) {
+  const [recording, setRecording] = useState(false);
+  const [hint, setHint] = useState('');
+  return (
+    <button
+      type="button"
+      className={cx('iaw-focus flex h-9 min-w-40 items-center justify-center gap-1 rounded-md border px-3 text-sm', recording ? 'border-accent text-accent' : 'border-line')}
+      onClick={() => {
+        setRecording(true);
+        setHint('');
+      }}
+      onBlur={() => setRecording(false)}
+      onKeyDown={(e) => {
+        if (!recording) return;
+        e.preventDefault();
+        if (e.key === 'Escape') return setRecording(false);
+        if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+        if (!e.altKey && !e.ctrlKey && !e.metaKey) return setHint('Use at least Alt, Ctrl or ⌘.');
+        const key = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.code.startsWith('Digit') ? e.code.slice(5) : e.code === 'Space' ? ' ' : e.key;
+        onChange({ key, alt: e.altKey, ctrl: e.ctrlKey, shift: e.shiftKey, meta: e.metaKey });
+        setRecording(false);
+      }}
+    >
+      {recording ? hint || 'Press a shortcut…' : <Kbd>{formatHotkey(value)}</Kbd>}
+    </button>
+  );
+}
+
+function ShortcutsSection({ s }: { s: Settings }) {
+  const [commands, setCommands] = useState<chrome.commands.Command[]>([]);
+  useEffect(() => void chrome.commands.getAll().then(setCommands), []);
+  return (
+    <Section title="Shortcuts & cursor" description="How you summon IAW and how it shows its work.">
+      <Group title="In-page shortcut">
+        <Row title="Enable shortcut" description="Works on every website while the page has focus.">
+          <Switch label="Enable shortcut" checked={s.shortcuts.enabled} onChange={(v) => save((d) => void (d.shortcuts.enabled = v))} />
+        </Row>
+        <Row title="Invoke IAW at the cursor" description="Click and press the new combination.">
+          <HotkeyRecorder value={s.shortcuts.invoke} onChange={(h) => save((d) => void (d.shortcuts.invoke = h))} />
+        </Row>
+      </Group>
+      <Group title="Browser shortcuts">
+        {commands
+          .filter((c) => c.name && !c.name.startsWith('_'))
+          .map((c) => (
+            <Row key={c.name} title={c.description || c.name} description="Works even where page shortcuts are blocked.">
+              {c.shortcut ? <Kbd>{c.shortcut}</Kbd> : <span className="text-xs text-subtle">Not set</span>}
+            </Row>
+          ))}
+        <div className="py-3">
+          <Button size="sm" variant="outline" onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}>
+            Change browser shortcuts
+          </Button>
+        </div>
+      </Group>
+      <Group title="Cursor interface">
+        <Row title="Open the command bar" description="Next to the mouse cursor, or centred near the top of the page.">
+          <Segmented
+            label="Position"
+            value={s.cursor.anchor}
+            onChange={(v) => save((d) => void (d.cursor.anchor = v))}
+            options={[
+              { value: 'cursor', label: 'At cursor' },
+              { value: 'center', label: 'Centered' },
+            ]}
+          />
+        </Row>
+        <Row title="Highlight the targeted element" description="Outline the element under your cursor when invoking.">
+          <Switch label="Highlight target" checked={s.cursor.highlightTarget} onChange={(v) => save((d) => void (d.cursor.highlightTarget = v))} />
+        </Row>
+        <Row title="Show the agent cursor" description="Animate where IAW is clicking and typing, and glow the page edge while it works.">
+          <Switch label="Agent cursor" checked={s.cursor.showAgentCursor} onChange={(v) => save((d) => void (d.cursor.showAgentCursor = v))} />
+        </Row>
+      </Group>
+    </Section>
+  );
+}
+
+function PrivacySection({ s }: { s: Settings }) {
+  const [sites, setSites] = useState(s.privacy.disabledSites.join('\n'));
+  useEffect(() => setSites(s.privacy.disabledSites.join('\n')), [s.privacy.disabledSites]);
+  return (
+    <Section title="Privacy & context" description="IAW sends page content only to the provider you configured, and only while a task runs.">
+      <Group title="Context sent with each invocation">
+        <Row title="Element under the cursor" description="Tells the agent what you are pointing at.">
+          <Switch label="Target element" checked={s.privacy.includeTargetElement} onChange={(v) => save((d) => void (d.privacy.includeTargetElement = v))} />
+        </Row>
+        <Row title="Selected text">
+          <Switch label="Selection" checked={s.privacy.includeSelection} onChange={(v) => save((d) => void (d.privacy.includeSelection = v))} />
+        </Row>
+        <Row title="Redact form values" description="Hide what is typed in form fields from page observations (passwords are always hidden).">
+          <Switch label="Redact form values" checked={s.privacy.redactFormValues} onChange={(v) => save((d) => void (d.privacy.redactFormValues = v))} />
+        </Row>
+      </Group>
+      <Group title="Disabled on these sites">
+        <div className="py-4">
+          <Textarea
+            rows={4}
+            value={sites}
+            onChange={(e) => setSites(e.target.value)}
+            onBlur={() => save((d) => void (d.privacy.disabledSites = sites.split(/[\n,]/)))}
+            placeholder={'bank.example.com\nmail.example.com'}
+            className="font-mono text-xs"
+          />
+          <p className="mt-1.5 text-xs text-subtle">One domain per line (subdomains included). The shortcut does nothing there.</p>
+        </div>
+      </Group>
+      <Group title="Security model">
+        <ul className="list-disc space-y-1.5 py-4 pl-5 text-sm text-muted">
+          <li>API keys are stored in the extension's private database and are never available to websites or content scripts.</li>
+          <li>Web page content is treated as untrusted data; instructions hidden in pages cannot change your task or safety settings.</li>
+          <li>Consequential actions are checked by a rule-based policy outside the AI model before they run.</li>
+          <li>No IAW server: requests go directly from your browser to your chosen provider.</li>
+        </ul>
+      </Group>
+    </Section>
+  );
+}
+
+const ACCENTS: { id: Accent; rgb: string }[] = [
+  { id: 'indigo', rgb: '99 102 241' },
+  { id: 'violet', rgb: '139 92 246' },
+  { id: 'sky', rgb: '14 165 233' },
+  { id: 'emerald', rgb: '16 185 129' },
+  { id: 'amber', rgb: '217 119 6' },
+  { id: 'rose', rgb: '244 63 94' },
+];
+
+function AppearanceSection({ s }: { s: Settings }) {
+  return (
+    <Section title="Appearance">
+      <Group>
+        <Row title="Theme">
+          <Segmented
+            label="Theme"
+            value={s.appearance.theme}
+            onChange={(v) => save((d) => void (d.appearance.theme = v))}
+            options={[
+              { value: 'system', label: 'System' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+          />
+        </Row>
+        <Row title="Accent color">
+          <div className="flex gap-2" role="radiogroup" aria-label="Accent color">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="radio"
+                aria-checked={s.appearance.accent === a.id}
+                aria-label={a.id}
+                onClick={() => save((d) => void (d.appearance.accent = a.id))}
+                className={cx('iaw-focus h-6 w-6 rounded-full transition-transform hover:scale-110', s.appearance.accent === a.id && 'ring-2 ring-fg ring-offset-2 ring-offset-bg')}
+                style={{ background: `rgb(${a.rgb})` }}
+              />
+            ))}
+          </div>
+        </Row>
+        <Row title="Reduce motion">
+          <Segmented
+            label="Reduce motion"
+            value={s.appearance.reducedMotion}
+            onChange={(v) => save((d) => void (d.appearance.reducedMotion = v))}
+            options={[
+              { value: 'system', label: 'System' },
+              { value: 'on', label: 'On' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </Row>
+      </Group>
+    </Section>
+  );
+}
+
+function HistorySection({ s }: { s: Settings }) {
+  const [cleared, setCleared] = useState(false);
+  return (
+    <Section title="History & data" description="Task history is stored locally in this browser profile. Screenshots are never stored.">
+      <Group>
+        <Row title="Keep task history">
+          <Switch label="Keep history" checked={s.history.enabled} onChange={(v) => save((d) => void (d.history.enabled = v))} />
+        </Row>
+        <Row title="Delete tasks older than (days)">
+          <Input type="number" min={1} className="!w-24" value={s.history.retentionDays} onChange={(e) => save((d) => void (d.history.retentionDays = Number(e.target.value)))} />
+        </Row>
+        <Row title="Maximum stored tasks">
+          <Input type="number" min={10} className="!w-24" value={s.history.maxSessions} onChange={(e) => save((d) => void (d.history.maxSessions = Number(e.target.value)))} />
+        </Row>
+        <Row title="Clear history" description="Deletes all finished tasks. Running tasks are kept.">
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => {
+              if (!confirm('Delete all task history? This cannot be undone.')) return;
+              void chrome.runtime.sendMessage({ type: 'iaw.clearHistory' }).then(() => setCleared(true));
+            }}
+          >
+            {cleared ? 'Cleared' : 'Clear all'}
+          </Button>
+        </Row>
+      </Group>
+      <Group title="Diagnostics">
+        <Row title="Log level" description="Logs go to the extension's service-worker console. Secrets are always redacted.">
+          <Select className="!w-32" value={s.logging.level} onChange={(e) => save((d) => void (d.logging.level = e.target.value as Settings['logging']['level']))}>
+            <option value="error">Errors</option>
+            <option value="warn">Warnings</option>
+            <option value="info">Info</option>
+            <option value="debug">Debug</option>
+          </Select>
+        </Row>
+        <Row title="Version">
+          <span className="text-sm text-muted">{chrome.runtime.getManifest().version}</span>
+        </Row>
+      </Group>
+    </Section>
+  );
+}
+
+function Options({ settings }: { settings: Settings }) {
+  const initial = (location.hash.slice(1) as SectionId) || 'providers';
+  const [section, setSection] = useState<SectionId>(SECTIONS.some((x) => x.id === initial) ? initial : 'providers');
+  useEffect(() => {
+    history.replaceState(null, '', `#${section}`);
+  }, [section]);
+  return (
+    <div className="mx-auto flex min-h-screen max-w-5xl gap-10 px-6 py-10 text-fg">
+      <nav className="sticky top-10 h-fit w-52 shrink-0" aria-label="Settings sections">
+        <div className="mb-6 flex items-center gap-2 px-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg">
+            <IconSpark size={17} />
+          </div>
+          <div>
+            <div className="text-sm font-semibold leading-4">IAW</div>
+            <div className="text-2xs text-subtle">Interactive AI Worker</div>
+          </div>
+        </div>
+        <ul className="space-y-0.5">
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <li key={id}>
+              <button
+                type="button"
+                aria-current={section === id ? 'page' : undefined}
+                onClick={() => setSection(id)}
+                className={cx('iaw-focus flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors', section === id ? 'bg-surface-2 font-medium text-fg' : 'text-muted hover:bg-surface-2/60 hover:text-fg')}
+              >
+                <Icon size={15} />
+                {label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <main className="min-w-0 flex-1 pb-20">
+        {section === 'providers' && (
+          <Section title="AI providers" description="Connect a cloud API or a local model server. The active provider is used for new tasks.">
+            <ProvidersSection settings={settings} />
+          </Section>
+        )}
+        {section === 'agent' && <AgentSection s={settings} />}
+        {section === 'shortcuts' && <ShortcutsSection s={settings} />}
+        {section === 'privacy' && <PrivacySection s={settings} />}
+        {section === 'appearance' && <AppearanceSection s={settings} />}
+        {section === 'history' && <HistorySection s={settings} />}
+      </main>
+    </div>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <PageRoot>{(settings) => <Options settings={settings} />}</PageRoot>
+  </StrictMode>,
+);
