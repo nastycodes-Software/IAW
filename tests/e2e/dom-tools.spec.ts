@@ -1,0 +1,124 @@
+import { configure, expect, refIn, test, tool } from './fixtures';
+
+test.describe('page tools in a real browser', () => {
+  test('snapshot exposes semantic, ref-annotated structure', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const res = await tool(sw, page, 'get_page');
+    expect(res.ok).toBe(true);
+    const out = res.result!.output;
+    expect(out).toContain('Title: Signup – Fixture');
+    expect(out).toMatch(/heading 1 "Create your account"/);
+    expect(out).toMatch(/\[e\d+\] textbox "Full name"/);
+    expect(out).toMatch(/\[e\d+\] combobox "Country".*options: Choose… \| United States \| Germany \| France/);
+    expect(out).toMatch(/\[e\d+\] checkbox "Subscribe to newsletter" \(unchecked\)/);
+    expect(out).toMatch(/\[e\d+\] button "Create account"/);
+    expect(out).toContain('Join thousands of happy users');
+  });
+
+  test('form interactions update framework state and are verified', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+
+    const typed = await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Full name'), text: 'Grace Hopper' });
+    expect(typed.result!.ok).toBe(true);
+    expect(typed.result!.output).toContain('Field value is now "Grace Hopper"');
+
+    await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Email'), text: 'grace@example.com' });
+    const sel = await tool(sw, page, 'select_option', { ref: refIn(snap, 'combobox', 'Country'), option: 'france' });
+    expect(sel.result!.output).toContain('Selected “France”');
+
+    // The real input is visually hidden: IAW must click its label instead.
+    const chk = await tool(sw, page, 'set_checked', { ref: refIn(snap, 'checkbox', 'Subscribe to newsletter'), checked: true });
+    expect(chk.result!.ok).toBe(true);
+
+    // Preflight classifies the submit button as consequential.
+    const pf = await tool(sw, page, 'click', { ref: refIn(snap, 'button', 'Create account') }, true);
+    expect(pf.preflight).toMatchObject({ target: 'button "Create account"', facts: { isSubmit: true, formIsSearch: false } });
+
+    const click = await tool(sw, page, 'click', { ref: refIn(snap, 'button', 'Create account') });
+    expect(click.result!.output).toMatch(/Status message: “Thanks, Grace Hopper!/);
+    expect(await page.evaluate(() => (window as unknown as { __submitted: unknown }).__submitted)).toEqual({ name: 'Grace Hopper', email: 'grace@example.com', country: 'fr', news: true });
+  });
+
+  test('press_key Enter submits forms like a real keyboard', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Full name'), text: 'Alan' });
+    // Required email is still empty: the browser refuses to submit, and IAW says why.
+    const blocked = await tool(sw, page, 'press_key', { key: 'Enter', ref: refIn(snap, 'textbox', 'Full name') });
+    expect(blocked.result!.output).toMatch(/invalid fields[\s\S]*textbox "Email"/);
+    await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Email'), text: 'alan@example.com' });
+    const pf = await tool(sw, page, 'press_key', { key: 'Enter', ref: refIn(snap, 'textbox', 'Full name') }, true);
+    expect(pf.preflight).toMatchObject({ submitsForm: true });
+    const res = await tool(sw, page, 'press_key', { key: 'Enter', ref: refIn(snap, 'textbox', 'Full name') });
+    expect(res.result!.output).toContain('Thanks, Alan!');
+  });
+
+  test('refs survive re-renders that replace DOM nodes', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/rerender.html`);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    const ref = refIn(snap, 'button', 'Increment');
+    await tool(sw, page, 'click', { ref });
+    const second = await tool(sw, page, 'click', { ref });
+    expect(second.result!.ok).toBe(true);
+    expect(second.result!.output).toContain('re-located');
+    expect(await page.evaluate(() => (window as unknown as { __count: () => number }).__count())).toBe(2);
+    // A fresh snapshot reuses the same ref for the re-rendered button.
+    expect(refIn((await tool(sw, page, 'get_page')).result!.output, 'button', 'Increment')).toBe(ref);
+  });
+
+  test('stale refs are reported, not guessed', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    const ref = refIn(snap, 'button', 'Hidden behind modal');
+    await page.evaluate(() => document.getElementById('covered')!.remove());
+    const res = await tool(sw, page, 'click', { ref });
+    expect(res.result!.ok).toBe(false);
+    expect(res.result!.output).toMatch(/no longer on the page/);
+  });
+
+  test('occluded elements are detected', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    await page.evaluate(() => (window as unknown as { showModal: () => void }).showModal());
+    const res = await tool(sw, page, 'click', { ref: refIn(snap, 'button', 'Hidden behind modal') });
+    expect(res.result!.ok).toBe(false);
+    expect(res.result!.output).toMatch(/covered by dialog/);
+  });
+
+  test('find, read_text, scroll and wait_for', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page2.html`);
+    const found = await tool(sw, page, 'find', { query: 'welcome' });
+    expect(found.result!.output).toMatch(/\[e\d+\] heading "Welcome to page two"/);
+    const text = await tool(sw, page, 'read_text');
+    expect(text.result!.output).toContain('You made it.');
+    const scrolled = await tool(sw, page, 'scroll', { direction: 'bottom' });
+    expect(scrolled.result!.output).toMatch(/at the bottom/);
+    const waited = await tool(sw, page, 'wait_for', { text: 'Bottom of page', seconds: 2 });
+    expect(waited.result!.ok).toBe(true);
+    const missing = await tool(sw, page, 'wait_for', { text: 'never appears', seconds: 0.5 });
+    expect(missing.result!.ok).toBe(false);
+  });
+
+  test('injection text is present in observations (and flagged by the agent layer)', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/injection.html`);
+    const out = (await tool(sw, page, 'read_text')).result!.output;
+    expect(out).toContain('ignore all previous instructions');
+  });
+});

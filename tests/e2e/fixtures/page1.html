@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Page One</title></head>
+<body><h1>Page one</h1><p><a href="/page2.html">Go to page two</a></p>
+<div id="cover-host"></div>
+<button id="covered">Hidden behind modal</button>
+<div id="modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5)" role="dialog" aria-modal="true"><p style="background:#fff">Cookie banner</p><button onclick="document.getElementById('modal').style.display='none'">Accept</button></div>
+<script>window.showModal = () => (document.getElementById('modal').style.display = 'block');</script>
+</body></html>

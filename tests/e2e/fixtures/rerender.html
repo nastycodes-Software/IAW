@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Counter</title></head>
+<body>
+  <h1>Counter</h1>
+  <div id="app"></div>
+  <div class="modal-host"></div>
+  <script>
+    let count = 0;
+    // Re-creates the DOM on every render, like a virtual-DOM framework without keys.
+    function render() {
+      const app = document.getElementById('app');
+      app.innerHTML = '';
+      const p = document.createElement('p');
+      p.textContent = `Count: ${count}`;
+      const b = document.createElement('button');
+      b.textContent = 'Increment';
+      b.onclick = () => { count++; render(); };
+      app.append(p, b);
+    }
+    render();
+    window.__count = () => count;
+  </script>
+</body></html>

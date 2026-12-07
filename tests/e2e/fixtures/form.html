@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Signup – Fixture</title>
+<style>
+  body { font: 16px system-ui; margin: 40px; }
+  label { display: block; margin: 12px 0 4px; }
+  .visually-hidden { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .fake-box { display: inline-block; width: 16px; height: 16px; border: 1px solid #333; vertical-align: middle; }
+  #news:checked + .fake-box { background: #333; }
+  #result { margin-top: 20px; color: green; }
+</style></head>
+<body>
+  <h1>Create your account</h1>
+  <p>Join thousands of happy users. All fields are required.</p>
+  <form id="signup" action="/signup" onsubmit="event.preventDefault(); handleSubmit();">
+    <label for="name">Full name</label>
+    <input id="name" name="name" required>
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" required>
+    <label for="country">Country</label>
+    <select id="country" name="country"><option value="">Choose…</option><option value="us">United States</option><option value="de">Germany</option><option value="fr">France</option></select>
+    <label><input id="news" class="visually-hidden" type="checkbox" name="news"><span class="fake-box"></span> Subscribe to newsletter</label>
+    <p><button type="submit">Create account</button></p>
+  </form>
+  <div id="result" role="status"></div>
+  <script>
+    // Emulates a framework-controlled input: state is only updated through input events.
+    const state = { name: '', email: '' };
+    for (const id of ['name', 'email']) document.getElementById(id).addEventListener('input', (e) => (state[id] = e.target.value));
+    function handleSubmit() {
+      const c = document.getElementById('country');
+      document.getElementById('result').textContent =
+        `Thanks, ${state.name}! We sent a confirmation to ${state.email}. Country: ${c.options[c.selectedIndex].text}. Newsletter: ${document.getElementById('news').checked ? 'yes' : 'no'}.`;
+      window.__submitted = { ...state, country: c.value, news: document.getElementById('news').checked };
+    }
+  </script>
+</body>
+</html>
