@@ -26,6 +26,8 @@ export interface Fingerprint {
 interface Entry {
   ref: WeakRef<Element>;
   fp: Fingerprint;
+  /** Set when re-bound after a re-render, until the agent has been told (see ackRecovered). */
+  recovered?: boolean;
 }
 
 export type Resolution = { el: Element; recovered: boolean } | { error: string };
@@ -141,7 +143,7 @@ export class RefRegistry {
     const entry = this.entries.get(ref.trim());
     if (!entry) return { error: `Unknown ref "${ref}". Use refs from the latest get_page/find result.` };
     const el = entry.ref.deref();
-    if (el && el.isConnected) return { el, recovered: false };
+    if (el && el.isConnected) return { el, recovered: entry.recovered === true };
 
     let best: Element | null = null;
     let bestScore = -Infinity;
@@ -159,10 +161,17 @@ export class RefRegistry {
     }
     if (best && bestScore >= 5 && bestScore - second >= 2) {
       entry.ref = new WeakRef(best);
+      entry.recovered = true;
       this.byElement.set(best, ref);
       return { el: best, recovered: true };
     }
     return { error: `Element ${ref} (${entry.fp.role} "${entry.fp.name}") is no longer on the page. Call get_page to observe the current state.` };
+  }
+
+  /** Marks a recovery as reported to the agent. */
+  ackRecovered(ref: string) {
+    const entry = this.entries.get(ref.trim());
+    if (entry) entry.recovered = false;
   }
 
   /** Drops entries whose element is gone and cannot be recovered cheaply (bounded memory). */

@@ -29,6 +29,7 @@ function resolveRef(env: PageToolEnv, args: Record<string, unknown>, required = 
   }
   const res = env.refs.resolve(ref);
   if ('error' in res) throw new ToolInputError(res.error);
+  if (res.recovered) env.refs.ackRecovered(ref);
   return { el: res.el, note: res.recovered ? `(Note: ${ref} was re-rendered by the page and has been re-located.)\n` : '' };
 }
 
