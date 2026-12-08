@@ -343,6 +343,14 @@ function Options({ settings }: { settings: Settings }) {
   useEffect(() => {
     history.replaceState(null, '', `#${section}`);
   }, [section]);
+  useEffect(() => {
+    const onHash = () => {
+      const id = location.hash.slice(1) as SectionId;
+      if (SECTIONS.some((x) => x.id === id)) setSection(id);
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl gap-10 px-6 py-10 text-fg">
       <nav className="sticky top-10 h-fit w-52 shrink-0" aria-label="Settings sections">
