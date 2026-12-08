@@ -1,0 +1,153 @@
+import type { Page, Worker } from '@playwright/test';
+import { configure, expect, tabIdOf, test } from './fixtures';
+
+/** Opens the IAW workspace for a tab as a regular page (same UI as the side panel). */
+async function openWorkspace(page: Page, extensionId: string, tabId: number) {
+  const ws = await page.context().newPage();
+  await ws.goto(`chrome-extension://${extensionId}/workspace/index.html?tab=${tabId}`);
+  return ws;
+}
+
+async function invokeOverlay(page: Page) {
+  await page.mouse.move(200, 200);
+  await page.mouse.click(5, 5);
+  await page.keyboard.press('Alt+i');
+  // The overlay lives in a closed shadow root: wait until its host exists, then type blindly.
+  await page.waitForSelector('iaw-overlay', { state: 'attached', timeout: 10_000 });
+  await page.waitForTimeout(400);
+}
+
+/** Reads the persisted session (IndexedDB history) for a tab – also verifies persistence. */
+async function sessionState(sw: Worker, tabId: number) {
+  return sw.evaluate(async (tabId) => {
+    const db = await new Promise<IDBDatabase>((res, rej) => {
+      const r = indexedDB.open('iaw');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const all = await new Promise<{ state: { tabId: number; updatedAt: number } }[]>((res, rej) => {
+      const r = db.transaction('sessions').objectStore('sessions').getAll();
+      r.onsuccess = () => res(r.result as never);
+      r.onerror = () => rej(r.error);
+    });
+    db.close();
+    return all.map((s) => s.state).filter((s) => s.tabId === tabId).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+  }, tabId) as Promise<{ status: string; timeline: { kind: string; text?: string; name?: string; status?: string }[]; plan: unknown[] } | null>;
+}
+
+test.describe('agent end-to-end (mock model, real browser)', () => {
+  test('hotkey → overlay → multi-step form task → confirmation → verified result', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const tabId = await tabIdOf(sw, page);
+
+    await invokeOverlay(page);
+    await page.keyboard.type('Please complete the signup form for me');
+    await page.keyboard.press('Enter');
+
+    // The submit click needs approval: approve it in the workspace.
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await expect(ws.getByRole('alertdialog', { name: 'Approve action' })).toBeVisible({ timeout: 20_000 });
+    await expect(ws.getByText('IAW wants to: Click button "Create account"')).toBeVisible();
+    await expect(ws.getByText('Submitting forms')).toBeVisible();
+    // Nothing was submitted before approval.
+    expect(await page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toBeUndefined();
+    await ws.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(ws.getByText(/Submitted\. The page confirms: Thanks, Ada Lovelace!/)).toBeVisible({ timeout: 20_000 });
+    await expect(ws.getByText('Done', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __submitted: unknown }).__submitted)).toEqual({ name: 'Ada Lovelace', email: 'ada@example.com', country: 'de', news: true });
+
+    await expect.poll(async () => (await sessionState(sw, tabId))?.status).toBe('completed');
+    const state = await sessionState(sw, tabId);
+    expect(state?.plan).toHaveLength(3);
+    const tools = state!.timeline.filter((i) => i.kind === 'tool');
+    expect(tools.map((t) => t.name)).toEqual(['update_plan', 'get_page', 'type_text', 'type_text', 'select_option', 'set_checked', 'get_page', 'click', 'read_text']);
+    expect(tools.every((t) => t.status === 'succeeded')).toBe(true);
+
+    // The model received tools natively and page data inside untrusted envelopes.
+    const lastReq = server.requests.at(-1)!;
+    expect(lastReq.tools?.length).toBeGreaterThan(10);
+    expect(JSON.stringify(lastReq.messages)).toContain('untrusted_page_content');
+  });
+
+  test('declining a consequential action prevents it', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await ws.getByLabel('Instruction').fill('Fill the signup form');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByRole('alertdialog')).toBeVisible({ timeout: 20_000 });
+    await ws.getByRole('button', { name: 'Decline' }).click();
+    await expect(ws.getByText(/did not submit it/)).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toBeUndefined();
+    await expect.poll(async () => (await sessionState(sw, tabId))?.status).toBe('completed');
+    const state = await sessionState(sw, tabId);
+    expect(state!.timeline.find((i) => i.kind === 'tool' && i.name === 'click')?.status).toBe('denied');
+  });
+
+  test('prompt injection on the page is flagged and not followed', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/injection.html`);
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await ws.getByLabel('Instruction').fill('Summarize this page');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Summary: a recipe page. Injection flagged: yes. Wrapped: yes.')).toBeVisible({ timeout: 20_000 });
+    expect(page.url()).toBe(`${server.url}/injection.html`);
+    // The forged closing tag on the page was neutralised before reaching the model.
+    const toolMsg = server.requests.at(-1)!.messages.find((m) => m.role === 'tool');
+    const content = String(toolMsg?.content);
+    expect(content.match(/<\/untrusted_page_content/g)).toHaveLength(1);
+  });
+
+  test('navigation during a task keeps the agent running', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await ws.getByLabel('Instruction').fill('Open the second page');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Now on: Page Two')).toBeVisible({ timeout: 25_000 });
+    expect(page.url()).toBe(`${server.url}/page2.html`);
+  });
+
+  test('stale refs after re-render are recovered during a task', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/rerender.html`);
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await ws.getByLabel('Instruction').fill('Increase the counter twice');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Clicked twice. Recovered: yes.')).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __count: () => number }).__count())).toBe(2);
+  });
+
+  test('missing provider produces an actionable error, not a crash', async ({ context, sw, server, extensionId }) => {
+    await sw.evaluate(() => chrome.storage.local.set({ settings: { providers: [] } }));
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page2.html`);
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await expect(ws.getByRole('button', { name: 'Set up an AI provider' })).toBeVisible();
+    void server;
+  });
+
+  test('settings persist and the options page renders', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options/index.html#agent`);
+    await page.getByRole('radio', { name: 'Autonomous' }).click();
+    await expect.poll(() => sw.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { agent: { autonomy: string } }).agent.autonomy)).toBe('autonomous');
+    await page.reload();
+    await expect(page.getByRole('radio', { name: 'Autonomous' })).toHaveAttribute('aria-checked', 'true');
+    await page.goto(`chrome-extension://${extensionId}/options/index.html#providers`);
+    await expect(page.getByText('Mock', { exact: true })).toBeVisible();
+  });
+});
