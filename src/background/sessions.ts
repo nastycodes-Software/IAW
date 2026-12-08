@@ -52,7 +52,9 @@ export class SessionManager {
   // ---------- subscriptions ----------
 
   addPort(port: chrome.runtime.Port) {
-    const sub: Subscriber = { port, inTab: !!port.sender?.tab, tabId: port.sender?.tab?.id };
+    // Content scripts report the web page URL; extension pages opened in a tab (workspace fallback) do not count as in-page.
+    const inTab = !!port.sender?.tab && !port.sender.url?.startsWith(chrome.runtime.getURL(''));
+    const sub: Subscriber = { port, inTab, tabId: inTab ? port.sender?.tab?.id : undefined };
     this.subscribers.add(sub);
     port.onDisconnect.addListener(() => {
       this.subscribers.delete(sub);
