@@ -84,8 +84,13 @@ export function meaningfulTargetAt(x: number, y: number): Element | null {
   for (let n: Element | null = el; n && n !== document.body; n = n.parentElement) {
     if (isInteractive(n) || getRole(n) === 'heading' || getRole(n) === 'img') return n;
   }
-  const block = el.closest('p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, article, section');
-  return block && block !== document.body ? block : el;
+  const block = el.closest('p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, label');
+  const candidate = block && block !== document.body ? block : el;
+  // Pointing at empty space inside a large container is not a meaningful target.
+  const r = candidate.getBoundingClientRect();
+  if (r.width * r.height > innerWidth * innerHeight * 0.2) return null;
+  if (!(candidate as HTMLElement).innerText?.trim() && getRole(candidate) !== 'img') return null;
+  return candidate;
 }
 
 export function textAround(el: Element): string {

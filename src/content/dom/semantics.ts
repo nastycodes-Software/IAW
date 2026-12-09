@@ -78,6 +78,12 @@ export const INTERACTIVE_ROLES = new Set([
   'treeitem',
 ]);
 
+/** Roles whose accessible name may come from their text content (WAI-ARIA "name from content"). */
+const NAME_FROM_CONTENT = new Set([
+  'button', 'link', 'heading', 'cell', 'columnheader', 'rowheader', 'option', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+  'checkbox', 'radio', 'switch', 'treeitem', 'tooltip', 'listitem', 'label', 'generic', 'summary', 'term',
+]);
+
 export const LANDMARK_ROLES = new Set(['navigation', 'main', 'complementary', 'form', 'dialog', 'alertdialog', 'banner', 'contentinfo', 'search', 'region']);
 
 export function tagOf(el: Element): string {
@@ -142,6 +148,10 @@ export function getAccessibleName(el: Element, max = 120): string {
   }
   if (tag === 'img' || (tag === 'input' && (el as HTMLInputElement).type === 'image')) return collapse(el.getAttribute('alt') || el.getAttribute('title') || '', max);
   if (tag === 'svg') return collapse(el.querySelector('title')?.textContent || el.getAttribute('title') || '', max);
+  // Containers (forms, landmarks, lists, dialogs…) are not named by their content.
+  if (!NAME_FROM_CONTENT.has(getRole(el)) && !(getRole(el) === 'generic' && isInteractive(el))) {
+    return collapse(el.getAttribute('title') || '', max);
+  }
   const fromContent = textOf(el, max);
   if (fromContent) return fromContent;
   const img = el.querySelector('img[alt], svg title, [aria-label]');
