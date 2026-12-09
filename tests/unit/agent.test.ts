@@ -42,6 +42,13 @@ describe('risk classification', () => {
     expect(decide('click', r, policy).kind).toBe('allow');
   });
 
+  it('does not treat newsletter forms as purchases', () => {
+    const r = classifyToolCall({ tool: 'click', args: {}, preflight: pf({ name: 'Create account', isSubmit: true, formText: 'Full name Email Subscribe to newsletter Create account' }) });
+    expect(r.categories).toEqual(['submit']);
+    const checkout = classifyToolCall({ tool: 'click', args: {}, preflight: pf({ name: 'Continue', isSubmit: true, formText: 'Shipping … Place your order' }) });
+    expect(checkout.categories).toContain('purchase');
+  });
+
   it('flags form submission but not search forms', () => {
     const submit = classifyToolCall({ tool: 'click', args: {}, preflight: pf({ name: 'Continue', isSubmit: true }) });
     expect(submit.categories).toContain('submit');
