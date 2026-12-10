@@ -33,7 +33,10 @@ const CONTAINER_ROLES = new Set([...LANDMARK_ROLES, 'list', 'table', 'menu', 'me
 function shortHref(href: string): string {
   try {
     const u = new URL(href, location.href);
-    if (u.origin === location.origin) return collapse(u.pathname + u.search, 80);
+    if (u.origin === location.origin) {
+      if (u.pathname === location.pathname && u.search === location.search && u.hash) return collapse(u.hash, 80);
+      return collapse(u.pathname + u.search, 80);
+    }
     return collapse(`${u.host}${u.pathname}`, 80);
   } catch {
     return collapse(href, 80);
@@ -72,7 +75,18 @@ export interface SnapshotResult {
   truncated: boolean;
 }
 
+/**
+ * Full-page outline when it fits the budget; otherwise a viewport-focused
+ * outline (what the user sees is usually what matters for acting).
+ */
 export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotResult {
+  const first = snapshotOnce(refs, opts);
+  if (!first.truncated || opts.fullPage === false || opts.scope) return first;
+  const viewport = snapshotOnce(refs, { ...opts, fullPage: false });
+  return { ...viewport, text: `[Large page: showing the visible viewport only. Scroll, use find, or read_text for the rest.]\n${viewport.text}` };
+}
+
+function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotResult {
   const maxChars = opts.maxChars ?? 14_000;
   const fullPage = opts.fullPage ?? true;
   const lines: string[] = [];
@@ -80,6 +94,8 @@ export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): Snapsho
   let truncated = false;
   let interactiveCount = 0;
   let omittedOffscreen = 0;
+  /** Names of recently emitted controls: label text repeating them is noise. */
+  const recentNames: string[] = [];
 
   const emit = (depth: number, line: string) => {
     if (truncated) return;
@@ -128,6 +144,10 @@ export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): Snapsho
         line += ` options: ${opts.join(' | ')}${(el as HTMLSelectElement).options.length > 12 ? ' | …' : ''}`;
       }
       emit(depth, line);
+      if (name) {
+        recentNames.push(name.toLowerCase());
+        if (recentNames.length > 4) recentNames.shift();
+      }
       // Composite widgets contain further interactive children (menus, lists in comboboxes …).
       if (['combobox', 'listbox', 'menu', 'tablist', 'tree', 'grid', 'radiogroup'].includes(role) || el.shadowRoot) visitChildren(el, depth + 1);
       else if (role === 'generic' || role === 'listitem') visitChildren(el, depth + 1);
@@ -167,7 +187,7 @@ export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): Snapsho
 
     if (!isInlineOnly(el) && !offscreen) {
       const text = ownInlineText(el);
-      if (text) emit(childDepth, role === 'listitem' ? `- ${collapse(text, 300)}` : `“${collapse(text, 300)}”`);
+      if (text && !recentNames.includes(text.toLowerCase())) emit(childDepth, role === 'listitem' ? `- ${collapse(text, 300)}` : `“${collapse(text, 300)}”`);
     }
     visitChildren(el, childDepth);
   };
