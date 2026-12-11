@@ -122,6 +122,14 @@ export async function startServer(): Promise<MockServer> {
   const server: Server = createServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://x');
+      // "/strict" emulates Ollama's default CORS policy: browser-extension origins are rejected.
+      if (url.pathname.startsWith('/strict/')) {
+        if (String(req.headers.origin ?? '').startsWith('chrome-extension://')) {
+          res.writeHead(403);
+          return res.end();
+        }
+        url.pathname = url.pathname.slice('/strict'.length);
+      }
       if (req.method === 'OPTIONS') {
         res.writeHead(204, { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' });
         return res.end();

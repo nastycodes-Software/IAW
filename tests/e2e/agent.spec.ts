@@ -150,4 +150,28 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     await page.goto(`chrome-extension://${extensionId}/options/index.html#providers`);
     await expect(page.getByText('Mock', { exact: true })).toBeVisible();
   });
+
+  test('local endpoints that reject extension origins still work (Origin stripped)', async ({ context, sw, server, extensionId }) => {
+    await sw.evaluate(
+      async ({ baseUrl }) => {
+        await chrome.storage.local.set({
+          settings: { providers: [{ id: 'loc', kind: 'ollama', name: 'Local', baseUrl, defaultModel: 'mock-agent', params: {}, overrides: { streaming: 'auto', toolCalling: 'on', vision: 'off' }, headers: {}, hasApiKey: false }], activeProviderId: 'loc' },
+        });
+      },
+      { baseUrl: server.url.replace('127.0.0.1', 'localhost') + '/strict' },
+    );
+    // Rules are applied when settings change; give the service worker a moment.
+    await expect.poll(() => sw.evaluate(async () => (await chrome.declarativeNetRequest.getSessionRules()).length)).toBe(1);
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options/index.html`);
+    const status = await page.evaluate(async (url) => (await fetch(url, { method: 'POST', body: '{}' })).status, server.url.replace('127.0.0.1', 'localhost') + '/strict/v1/models');
+    expect(status).toBe(200);
+    // Negative control: 127.0.0.1 is not configured as a provider host, so its Origin header is kept and rejected.
+    const control = await page.evaluate(async (url) => (await fetch(url, { method: 'POST', body: '{}' })).status, `${server.url}/strict/v1/models`);
+    expect(control).toBe(403);
+  });
+
+  test('side panel API is available in this browser', async ({ sw }) => {
+    expect(await sw.evaluate(() => typeof chrome.sidePanel?.open)).toBe('function');
+  });
 });
