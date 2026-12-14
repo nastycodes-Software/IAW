@@ -54,6 +54,7 @@ $env:IAW_BROWSER = "brave"; npm run test:e2e
 The browser tests load the real extension and drive it against local fixture pages. A deterministic, OpenAI-compatible mock model makes the agent's decisions, which covers the full path: hotkey → overlay → provider streaming → agent runtime → permission gate → content-script tools → verification → persisted history. Opt-in extras:
 
 - `IAW_REAL_SITES=1`: snapshot smoke test on live websites.
+- `IAW_OLLAMA_MODEL=qwen3:8b`: real tasks against a local Ollama model.
 - `SHOTS_DIR=<dir>`: screenshots of the overlay, workspace and settings in light and dark themes.
 
 ## Documentation

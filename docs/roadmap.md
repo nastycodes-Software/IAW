@@ -20,11 +20,12 @@ _Last updated: 2026-12-15_
 | Local endpoints with strict CORS (Origin stripping) | `agent.spec.ts` |
 | Provider wire formats (OpenAI, Anthropic, Ollama), prompted tools and fallback | `providers.test.ts` (recorded stream shapes) |
 | Pause / resume / cancel / retry, limits, error recovery | `agent.test.ts` |
+| **Live local model:** Ollama 0.x + `qwen3:8b` (RTX 5060 Ti) – page Q&A and a five-step form task with approval, verified submission (2026-12-15) | `live-ollama.spec.ts` (opt-in) |
 
 ## Not yet verified against live services
 
 - **Live cloud provider.** No API key was available in the build environment. The Anthropic and OpenAI adapters are tested against their documented streaming formats, but not against the live APIs. Verify with *Save & test connection* in settings.
-- **Live local model.** No Ollama or LM Studio server was running in the build environment. The Ollama adapter and the Origin handling are tested; a real tool-capable model is not.
+- **LM Studio** against a live server (shares the tested OpenAI-compatible adapter).
 
 ## Known limitations
 
