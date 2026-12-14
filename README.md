@@ -50,7 +50,7 @@ npm run test:e2e   # real-browser tests (IAW_BROWSER=brave)
 
 ## 📚 Docs
 
-[Architecture](docs/architecture.md) · [Security](docs/security.md) · [Decisions](docs/adr/) · [Roadmap](docs/roadmap.md)
+[User guide](docs/guide/user-guide.md) · [Providers](docs/guide/providers.md) · [Architecture](docs/architecture/overview.md) · [Security](docs/architecture/security.md) · [Testing](docs/development/testing.md) · [Roadmap](docs/roadmap.md) · [All docs →](docs/README.md)
 
 ## License
 

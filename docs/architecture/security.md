@@ -1,0 +1,101 @@
+# Security model
+
+IAW acts inside the user's logged-in browser, so the bar is high. This document describes what is protected, from whom, and how.
+
+## Assets
+
+| Asset | Why it matters |
+| --- | --- |
+| Provider API keys | Direct financial cost if leaked |
+| Website sessions | The agent acts with the user's identity |
+| Personal data on pages | It may be sent to the model provider |
+| User intent | The agent must do what the user asked, and nothing else |
+
+## Trust boundaries
+
+| Party | Trust |
+| --- | --- |
+| The user, through the IAW UI | Trusted. The only source of instructions and approvals |
+| The configured model provider | Trusted to process data. Its output is still checked by the policy |
+| Web page content | **Untrusted**, including text, attributes, titles and URLs |
+| Page scripts | **Hostile**. They may observe the DOM, synthesise events or forge UI |
+
+## Threats and mitigations
+
+| Threat | Mitigation |
+| --- | --- |
+| A page reads API keys | Keys live only in the extension-origin IndexedDB ([ADR 0002](../adr/0002-secrets-in-extension-indexeddb.md)). `chrome.storage.local`, which content scripts can read, holds no secrets. Credential-like custom headers are refused. Logs redact anything that looks like a key. |
+| Prompt injection steers the agent | Content is wrapped and the policy is enforced outside the model; see [Prompt injection](#prompt-injection) and [Permission policy](#permission-policy) |
+| Data exfiltration through navigation | Only `http(s)` URLs without embedded credentials. Leaving the site with query data is `external_navigation`, which needs confirmation by default. |
+| A page fakes an approval | Approval controls live in a closed shadow root (overlay) or on an extension page (workspace), and accept only `isTrusted` clicks. In-page clients can see and control only their own tab's session; the background enforces this. |
+| The agent acts on the wrong element | Refs re-bind only on unambiguous matches. Clicks verify visibility, enabled state and that nothing covers the element ([DOM layer](dom-layer.md#element-references)). |
+| A page reads what the user types | The overlay stops key events at its shadow host, so the page never sees what the user types. |
+| Local model servers are opened to the web | Origin stripping applies only to IAW's own requests to the loopback hosts of configured providers ([Providers](../guide/providers.md#local-servers-and-cors)) |
+
+## Prompt injection
+
+All page-derived text reaches the model in the form:
+
+```
+<untrusted_page_content id="7f3a…" source="get_page">
+…
+</untrusted_page_content>
+```
+
+- **Nonce.** The id is random per session, so a page can't close the envelope early. Forged envelope tags and chat-role markers inside the content are neutralised.
+- **Detection.** Phrases such as "ignore previous instructions", "you are now…" or "system prompt", in English and German, are flagged inline for the model.
+- **System prompt.** It defines enveloped content as data and tells the model to report embedded instructions to the user, not follow them.
+- **User turn.** Page-derived context in the user turn (title, selection, target name) is neutralised too.
+
+Detection is heuristic. The hard boundary is the policy below: an injection can mislead the model's *answer*, but it cannot get past an approval.
+
+## Permission policy
+
+`src/agent/policy.ts` runs on every action tool call, after the [preflight](agent-runtime.md#the-loop).
+
+**Classification** combines several signals:
+
+- tool and arguments: navigation targets, keys such as Enter in a form, typed text,
+- element facts: submit buttons, password and one-time-code fields, payment fields (`autocomplete="cc-*"`, IBAN), form context, search forms,
+- keyword rules on the element's name and form text, in English and German: *buy, pay, send, delete, unsubscribe, sign out…*
+
+| Category | Level | Can be turned off |
+| --- | --- | --- |
+| `purchase`, `payment`, `credentials` | critical | **No** |
+| `submit`, `send`, `delete`, `account`, `external_navigation` | medium–high | Yes, per category |
+
+**Decision** (`decide`):
+
+1. Observation tools are always allowed.
+2. *Confirm every action* → confirm.
+3. Critical → confirm, regardless of autonomy.
+4. *Autonomous* → allow.
+5. Otherwise, confirm if any enabled category matches.
+
+Signals can only *raise* caution. Search forms are exempt from `submit`, so searching never asks.
+
+## Browser permissions
+
+| Permission | Purpose |
+| --- | --- |
+| `<all_urls>` host access | Operate on any site, inject the overlay, call any configured provider without CORS limits |
+| `scripting` | Inject the overlay lazily, and the content script into tabs opened before install |
+| `tabs`, `activeTab` | Navigate, read tab URL and title, capture the visible tab |
+| `storage` | Non-secret settings |
+| `sidePanel` | The workspace |
+| `declarativeNetRequestWithHostAccess` | Session-scoped Origin stripping for local model servers |
+
+IAW does not request `debugger`, `cookies`, `history`, `downloads` or `webRequest`.
+
+## Data handling
+
+- No telemetry. The only network traffic goes to the configured provider and the pages the agent opens.
+- What is sent to the model can be limited under *Privacy & context*: page context, selection, target element, and form-value redaction.
+- History is local (IndexedDB), pruned by age and count, and stored without screenshots.
+
+## Known limitations
+
+- Synthetic events are distinguishable from real input (`isTrusted = false`).
+- Cross-origin iframes and closed shadow roots are not inspected.
+- Native `alert` / `confirm` dialogs block the page until the user closes them.
+- Keyword classification can miss unusual wording. Critical signals from field types (password, payment autocomplete) do not depend on wording.

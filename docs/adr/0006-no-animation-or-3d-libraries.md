@@ -1,7 +1,27 @@
-# ADR 0006 – No GSAP / Three.js / Trystero
+# ADR 0006 – CSS-only motion; no GSAP, Three.js or Trystero
 
-**Status:** accepted
+| | |
+| --- | --- |
+| **Status** | Accepted |
+| **Date** | 2026-12-15 |
 
-**Decision.** Every animation (panel entrance, agent cursor movement, shimmer, progress) is a CSS transition or keyframe. All of them honour reduced motion. No product requirement needs 3D or peer-to-peer networking.
+## Context
 
-**Consequences.** Smaller bundles and fewer dependencies. Revisit if animation choreography outgrows CSS.
+The product needs polished motion: panel entrance, the agent cursor, progress and shimmer. The project brief mentions GSAP, Three.js and Trystero as optional.
+
+## Decision
+
+We implement every animation with CSS transitions and keyframes, driven by design tokens and switched off by reduced motion. No feature needs 3D rendering or peer-to-peer networking.
+
+## Alternatives considered
+
+| Option | Why not |
+| --- | --- |
+| GSAP | Adds about 70 kB to the overlay for effects CSS already covers |
+| Three.js | No 3D use case |
+| Trystero | No peer-to-peer use case; it would add network surface |
+
+## Consequences
+
+- Smaller bundles and fewer dependencies.
+- Revisit if motion choreography outgrows CSS, for example for sequenced timelines.

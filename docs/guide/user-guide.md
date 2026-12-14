@@ -1,0 +1,66 @@
+# User guide
+
+## Install
+
+1. Build the extension with `npm i` followed by `npm run build`. See [Development](../development/development.md).
+2. Open `brave://extensions` (or `chrome://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and select the `dist/` folder.
+4. The settings page opens. Add a provider under **AI providers**. See [Providers](providers.md).
+
+## Invoking IAW
+
+| Shortcut | Action | Scope |
+| --- | --- | --- |
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Open the command bar at the cursor | In-page; can be changed in *Shortcuts & cursor* |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> | Same, as a browser command | Global; change at `brave://extensions/shortcuts` |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Open the workspace side panel | Global |
+| Toolbar icon | Open the workspace | — |
+
+IAW does not run on browser-internal pages (`brave://`, the Web Store, PDF viewers), or on sites listed under *Privacy & context → Disabled sites*.
+
+## The command bar
+
+The command bar opens next to the cursor and captures context:
+
+- **Target:** the element under the cursor, shown as a chip. Click ⌖ to pick a different element, or remove the chip.
+- **Selection:** text you had selected is attached.
+- **Quick actions:** context-aware shortcuts — *Explain*, *Summarize*, *Translate*, *Improve* for a selection; *Summarize page*, *Find on page*, *What can I do here?* for the page; *Explain this*, *Use this* for a target element.
+
+Press <kbd>↵</kbd> to run. Press <kbd>Esc</kbd> to close the bar; a running task keeps running. Drag the bar by its handle if it covers something.
+
+While a task runs, the bar turns into a compact task card: the current step, its progress and any approval request. The page edge glows, and an animated agent cursor shows where IAW clicks and types. You can turn the cursor off.
+
+## The workspace
+
+The side panel shows the task for the current tab:
+
+- **Timeline:** streamed answers, the plan, and every tool call. Expand a call to see its input and output.
+- **Controls:** pause, resume, stop and retry. Retry continues from the stored conversation.
+- **Follow-ups:** ask more questions in the same session; the context is kept.
+- **History:** earlier sessions, stored locally. Open one to read it or continue it.
+- **Provider switcher:** change the provider or model for the next run.
+
+## Approvals
+
+Some actions have consequences. IAW pauses before such an action and shows what it wants to do and why, for example *Click button "Create account"* with the reason *Submitting forms*. Choose **Approve** or **Decline**. When you decline, the agent is told and continues without that action.
+
+| Autonomy (*Agent & safety*) | Behaviour |
+| --- | --- |
+| Confirm every action | Every click, keystroke and navigation needs approval. |
+| Confirm consequential actions (default) | Only the risk categories you have enabled need approval. |
+| Autonomous | Acts without asking, **except** for purchases, payments and credentials, which always need approval. |
+
+The risk categories are: submitting forms, sending messages, purchases, payments, deleting data, account changes, credentials, and leaving the site with data. Purchases, payments and credentials are locked on. How IAW classifies actions is described in the [Security model](../architecture/security.md#permission-policy).
+
+## Settings
+
+| Section | Contents |
+| --- | --- |
+| AI providers | Add, test and select providers and models |
+| Agent & safety | Autonomy, risk categories, step and time limits, custom instructions, screenshots |
+| Shortcuts & cursor | In-page shortcut, where the bar opens, target highlight, agent cursor |
+| Privacy & context | What context is sent to the model (page, selection, target), form-value redaction, disabled sites |
+| Appearance | Theme (system, light or dark), accent colour, reduced motion |
+| History & data | Retention and session limit, clearing history |
+
+All data stays in your browser profile. API keys are stored separately from other settings and are never readable by web pages.
