@@ -1,68 +1,56 @@
-# IAW – Interactive AI Worker
+<div align="center">
 
-IAW is a Brave/Chromium extension (Manifest V3) that puts an AI agent into any web page. Press a shortcut where your cursor is, say what you want, and IAW reads the page, plans, clicks, types and navigates. It checks what each action actually did. Consequential actions, such as submitting, sending, buying or deleting, wait for your approval.
+# IAW
 
-It is provider-independent. It works with Anthropic, OpenAI, Ollama, LM Studio, any OpenAI-compatible server, or a custom HTTP endpoint. There is no IAW backend: requests go from your browser straight to the provider you configured.
+**An AI agent for your browser cursor.**
 
-## Install (development build)
+Point, ask, done. IAW reads the page, clicks, types and navigates for you, and checks every step.
 
-```powershell
-npm install
-npm run build
-```
+`Manifest V3` · `Brave / Chromium` · `TypeScript` · `React` · `No backend`
 
-1. Open `brave://extensions` (or `chrome://extensions`) and turn on **Developer mode**.
-2. Click **Load unpacked** and select the `dist/` folder.
-3. The settings page opens. Add a provider under **AI providers**, then choose **Save & test connection**.
+</div>
 
-## Use
+---
 
-| Action | Default |
-| --- | --- |
-| Invoke IAW at the cursor (in-page, configurable) | <kbd>Alt</kbd>+<kbd>I</kbd> |
-| Invoke IAW (browser command, works everywhere) | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> |
-| Open the workspace side panel | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> or the toolbar icon |
+## ✦ Highlights
 
-- **Command bar.** It opens next to the cursor and targets the element under it. Any selected text is attached. Press <kbd>↵</kbd> to run, <kbd>Esc</kbd> to close (the task keeps running), or click ⌖ to pick a different element.
-- **Workspace.** This is the side panel. It holds the full timeline (plan, tool calls with inputs and outputs, approvals), pause/resume/stop/retry, follow-ups, history and quick provider switching.
-- **Agent cursor.** While IAW works, the page edge glows and an animated cursor shows where it clicks and types.
+- **Cursor-native:** <kbd>Alt</kbd>+<kbd>I</kbd> opens a command bar right where you're pointing.
+- **Agent workspace:** a side panel with a live plan, every tool call, and pause / stop / retry.
+- **Safe by design:** sends, purchases and deletions wait for your approval. Page content is treated as untrusted.
+- **Any model:** Anthropic, OpenAI, Ollama, LM Studio and any OpenAI-compatible endpoint.
+- **Private:** requests go straight from your browser to your provider. Keys never reach web pages.
 
-### Local models
-
-- **Ollama:** `ollama serve`, then add an *Ollama* provider (`http://localhost:11434`) and click **Load** to pick a model. Use a tool-capable model (e.g. Qwen 3, Llama 3.1+). For models without native tools, set *Native tool calling* to *Off*. IAW then describes the tools in the prompt.
-- **LM Studio:** start the local server, then add an *LM Studio* provider (`http://localhost:1234/v1`).
-- IAW strips the `chrome-extension://` Origin header from its own requests to `localhost` endpoints. Local servers with strict CORS defaults therefore work without extra configuration.
-
-## Develop
+## ⚡ Quick start
 
 ```powershell
-npm run dev
+npm i; npm run build
 ```
+
+1. Open `brave://extensions`, turn on **Developer mode**, then click **Load unpacked** and pick `dist/`.
+2. Add a provider and click **Save & test connection**.
+3. Press <kbd>Alt</kbd>+<kbd>I</kbd> on any page.
+
+> **Local AI:** `ollama pull qwen3:8b`, then add the *Ollama* provider.
+
+## ⌨ Shortcuts
+
+| | |
+|---|---|
+| <kbd>Alt</kbd>+<kbd>I</kbd> | Invoke at the cursor |
+| <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Open the workspace |
+| <kbd>Esc</kbd> | Close (the task keeps running) |
+
+## 🛠 Develop
 
 ```powershell
-npm run check
+npm run dev        # watch build
+npm run check      # types · unit tests · build
+npm run test:e2e   # real-browser tests (IAW_BROWSER=brave)
 ```
 
-```powershell
-$env:IAW_BROWSER = "brave"; npm run test:e2e
-```
+## 📚 Docs
 
-- `npm run dev` rebuilds `dist/` on change. Reload the extension afterwards.
-- `npm run check` runs the typecheck, unit tests and production build.
-- `npm run test:e2e` runs the browser tests in your installed Brave. Without `IAW_BROWSER` they use Playwright's Chromium (`npx playwright install chromium`).
-
-The browser tests load the real extension and drive it against local fixture pages. A deterministic, OpenAI-compatible mock model makes the agent's decisions, which covers the full path: hotkey → overlay → provider streaming → agent runtime → permission gate → content-script tools → verification → persisted history. Opt-in extras:
-
-- `IAW_REAL_SITES=1`: snapshot smoke test on live websites.
-- `IAW_OLLAMA_MODEL=qwen3:8b`: real tasks against a local Ollama model.
-- `SHOTS_DIR=<dir>`: screenshots of the overlay, workspace and settings in light and dark themes.
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Architecture decisions](docs/adr/)
-- [Security model](docs/security.md)
-- [Roadmap & status](docs/roadmap.md)
+[Architecture](docs/architecture.md) · [Security](docs/security.md) · [Decisions](docs/adr/) · [Roadmap](docs/roadmap.md)
 
 ## License
 
