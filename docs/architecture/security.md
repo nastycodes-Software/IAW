@@ -33,6 +33,7 @@ IAW acts inside the user's logged-in browser, so the bar is high. This document 
 | Data exfiltration through navigation | Only `http(s)` URLs without embedded credentials. Leaving the site with query data is `external_navigation`, which needs confirmation by default. |
 | A page fakes an approval | Approval controls live in a closed shadow root (overlay) or on an extension page (workspace), and accept only `isTrusted` clicks. In-page clients can see and control only their own tab's session; the background enforces this. |
 | The agent acts on the wrong element | Refs re-bind only on unambiguous matches. Clicks verify visibility, enabled state and that nothing covers the element ([DOM layer](dom-layer.md#element-references)). |
+| A frame passes itself off as another frame | Frames are identified by a random token that only the child document receives; the frame id comes from the browser (`sender.frameId`), not from the page ([ADR 0009](../adr/0009-frame-tokens-and-on-demand-frame-scripts.md)). Approvals name the frame's origin. |
 | A page reads what the user types | The overlay stops key events at its shadow host, so the page never sees what the user types. |
 | Local model servers are opened to the web | Origin stripping applies only to IAW's own requests to the loopback hosts of configured providers ([Providers](../guide/providers.md#local-servers-and-cors)) |
 
@@ -81,7 +82,7 @@ Signals can only *raise* caution. Search forms are exempt from `submit`, so sear
 | Permission | Purpose |
 | --- | --- |
 | `<all_urls>` host access | Operate on any site, inject the overlay, call any configured provider without CORS limits |
-| `scripting` | Inject the overlay lazily, and the content script into tabs opened before install |
+| `scripting` | Inject the overlay lazily, the content script into tabs opened before install, and into iframes when a task looks into them |
 | `tabs`, `activeTab` | Navigate, read tab URL and title, capture the visible tab |
 | `storage` | Non-secret settings |
 | `sidePanel` | The workspace |
@@ -98,6 +99,6 @@ IAW does not request `debugger`, `cookies`, `history`, `downloads` or `webReques
 ## Known limitations
 
 - Synthetic events are distinguishable from real input (`isTrusted = false`).
-- Cross-origin iframes and closed shadow roots are not inspected.
+- Closed shadow roots are not inspected. Inside iframes, effects outside the acting frame are not observed.
 - Native `alert` / `confirm` dialogs block the page until the user closes them.
 - Keyword classification can miss unusual wording. Critical signals from field types (password, payment autocomplete) do not depend on wording.

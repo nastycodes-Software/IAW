@@ -1,6 +1,7 @@
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, typeText } from './dom/actions';
 import { elementFacts } from './dom/facts';
+import { frameToken } from './dom/frames';
 import { describeEffects, withEffects } from './dom/observe';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
@@ -14,12 +15,31 @@ export interface PageToolEnv {
   refs: RefRegistry;
   indicator: AgentIndicator;
   redactValues: () => boolean;
+  /** Set when this outline is spliced into a parent frame's get_page. */
+  embedded?: { maxChars: number };
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
 class ToolInputError extends Error {}
+
+/** Thrown when the call must run in a child frame (the target is an iframe, or focus is inside one). */
+class Delegate {
+  constructor(
+    readonly token: string,
+    readonly args: Record<string, unknown>,
+  ) {}
+}
+
+/** Delegates to the frame behind `el` if it is an iframe. */
+function delegateIfFrame(el: Element | null | undefined, args: Record<string, unknown>, drop: string[]) {
+  const token = el ? frameToken(el) : null;
+  if (!token) return;
+  const rest = { ...args };
+  for (const k of drop) delete rest[k];
+  throw new Delegate(token, rest);
+}
 
 function resolveRef(env: PageToolEnv, args: Record<string, unknown>, required = true): { el: Element; note: string } | null {
   const ref = str(args.ref);
@@ -41,7 +61,10 @@ export async function preflightTool(env: PageToolEnv, name: string, args: Record
     const res = env.refs.resolve(ref);
     if ('error' in res) throw new ToolInputError(res.error);
     el = res.el;
-  } else if (name === 'press_key') el = deepActiveElement();
+  } else if (name === 'press_key') {
+    el = deepActiveElement();
+    delegateIfFrame(el, args, []);
+  }
   if (el) {
     pf.target = describeElement(el);
     pf.facts = elementFacts(el);
@@ -76,10 +99,18 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
   switch (name) {
     case 'get_page': {
       const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;
-      const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues() });
+      delegateIfFrame(scope?.el, args, ['scope']);
+      const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues(), maxChars: env.embedded?.maxChars });
+      const summary = `${snap.interactiveCount} interactive elements${snap.truncated ? ' (truncated)' : ''}`;
+      if (env.embedded) {
+        // self.origin is the inherited origin for srcdoc/about:blank frames (location.origin says "null").
+        const head = `(frame content from ${self.origin === 'null' ? 'an opaque (sandboxed) origin' : self.origin})`;
+        return { ok: true, output: `${head}\n${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + 1 })) };
+      }
       const sel = selectionInfo();
-      const output = `${pageHeader()}\n${sel ? `Selected text: “${collapse(sel.text, 300)}”\n` : ''}\n${scope?.note ?? ''}${snap.text || '(no visible content)'}`;
-      return { ok: true, output, summary: `${snap.interactiveCount} interactive elements${snap.truncated ? ' (truncated)' : ''}` };
+      const prefix = `${pageHeader()}\n${sel ? `Selected text: “${collapse(sel.text, 300)}”\n` : ''}\n${scope?.note ?? ''}`;
+      const offset = prefix.split('\n').length - 1;
+      return { ok: true, output: `${prefix}${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + offset })) };
     }
     case 'find': {
       const query = str(args.query);
@@ -90,6 +121,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
     }
     case 'read_text': {
       const target = resolveRef(env, args, false);
+      delegateIfFrame(target?.el, args, ['ref']);
       const { text, total, nextOffset } = readText(target?.el ?? null, num(args.offset) ?? 0);
       const tail = nextOffset !== null ? `\n[… ${total - nextOffset} more characters. Call read_text with offset ${nextOffset} to continue.]` : '';
       return { ok: true, output: `${target?.note ?? ''}${text || '(no text)'}${tail}`, summary: `${text.length.toLocaleString()} of ${total.toLocaleString()} characters` };
@@ -144,6 +176,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const key = str(args.key);
       if (!key) throw new ToolInputError('Missing "key".');
       const target = resolveRef(env, args, false);
+      if (!target) delegateIfFrame(deepActiveElement(), args, []);
       const anchor = target?.el ?? deepActiveElement() ?? document.body;
       let pressedOn: Element = anchor;
       const { text } = await act(
@@ -184,6 +217,8 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const target = resolveRef(env, args, false);
       const dir = str(args.direction) as 'up' | 'down' | 'top' | 'bottom' | undefined;
       if (dir && !['up', 'down', 'top', 'bottom'].includes(dir)) throw new ToolInputError('direction must be up, down, top or bottom.');
+      // Scrolling *inside* an iframe happens in its own document.
+      if (dir) delegateIfFrame(target?.el, args, ['ref']);
       const msg = await scroll(dir, target?.el, num(args.amount));
       return { ok: true, output: `${target?.note ?? ''}${msg}\n${pageHeader().split('\n')[2]}`, summary: msg.split(';')[0]! };
     }
@@ -213,6 +248,7 @@ export async function handleToolRequest(env: PageToolEnv, name: string, args: Re
     if (preflight) return { ok: true, preflight: await preflightTool(env, name, args) };
     return { ok: true, result: await runPageTool(env, name, args) };
   } catch (err) {
+    if (err instanceof Delegate) return { ok: true, delegate: { token: err.token, args: err.args } };
     if (err instanceof ToolInputError || err instanceof ActionError) {
       if (preflight) return { ok: false, error: err.message };
       return { ok: true, result: { ok: false, output: err.message, summary: err.message.length > 80 ? `${err.message.slice(0, 79)}…` : err.message } };

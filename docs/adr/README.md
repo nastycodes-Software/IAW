@@ -12,5 +12,6 @@ An ADR captures a significant decision that is hard to reverse: its context, the
 | [0006](0006-no-animation-or-3d-libraries.md) | CSS-only motion; no GSAP, Three.js or Trystero | Accepted |
 | [0007](0007-origin-stripping-for-local-providers.md) | Strip the Origin header for local providers | Accepted |
 | [0008](0008-prompted-tool-fallback.md) | Prompted tool calling as a fallback | Accepted |
+| [0009](0009-frame-tokens-and-on-demand-frame-scripts.md) | Identify iframes by token, inject frame scripts on demand | Accepted |
 
 New ADRs start from the [template](template.md). Number them sequentially.

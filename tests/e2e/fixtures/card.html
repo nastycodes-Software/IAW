@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Card – Frames</title></head>
+<body>
+  <form onsubmit="return false">
+    <label for="holder">Card holder</label>
+    <input id="holder" name="holder" autocomplete="cc-name">
+    <button type="button" id="save">Save card</button>
+  </form>
+  <p id="status" role="status"></p>
+  <script>
+    document.getElementById('save').addEventListener('click', () => {
+      const name = document.getElementById('holder').value;
+      document.getElementById('status').textContent = `Saved for ${name}`;
+      parent.postMessage({ holder: name }, '*');
+    });
+  </script>
+</body></html>

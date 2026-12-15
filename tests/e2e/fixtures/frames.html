@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Checkout – Frames</title>
+<style>iframe { display: block; width: 480px; height: 160px; border: 1px solid #ccc; margin: 8px 0; }</style></head>
+<body>
+  <main>
+    <h1>Checkout</h1>
+    <p>Your order is almost ready. Enter a promo code and save your card below.</p>
+    <!-- Same-origin, no URL of its own. -->
+    <iframe title="Promo" srcdoc='<!doctype html><html><body>
+      <form onsubmit="return false"><label>Promo code <input name="promo"></label> <button type="button" id="apply">Apply</button></form>
+      <p id="s" role="status"></p>
+      <script>document.getElementById("apply").addEventListener("click", () => { const v = document.querySelector("input").value; document.getElementById("s").textContent = `Code ${v} applied`; parent.postMessage({ promo: v }, "*"); });</script>
+    </body></html>'></iframe>
+    <!-- Cross-origin (127.0.0.1 → localhost): a separate process with site isolation. -->
+    <iframe id="card" title="Card"></iframe>
+    <!-- Too small to matter: must not be listed or injected. -->
+    <iframe title="Pixel" style="width:1px;height:1px;border:0" srcdoc="<p>tracking</p>"></iframe>
+  </main>
+  <script>
+    document.getElementById('card').src = location.href.replace('127.0.0.1', 'localhost').replace('frames.html', 'card.html');
+    window.__events = [];
+    addEventListener('message', (e) => window.__events.push(e.data));
+  </script>
+</body></html>

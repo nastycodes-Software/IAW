@@ -129,6 +129,43 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     expect(await page.evaluate(() => (window as unknown as { __count: () => number }).__count())).toBe(2);
   });
 
+  test('iframes: nested outlines, frame refs, cross-frame find, delegation and approvals', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/frames.html`);
+    await expect.poll(() => page.frames().length).toBe(4);
+    await page.frameLocator('#card').getByText('Save card').waitFor();
+    const tabId = await tabIdOf(sw, page);
+    const ws = await openWorkspace(page, extensionId, tabId);
+    await ws.getByLabel('Instruction').fill('Finish the embedded checkout');
+    await ws.getByLabel('Instruction').press('Enter');
+
+    // The card field sits in a cross-origin iframe; its payment facts still reach the policy.
+    await expect(ws.getByRole('alertdialog', { name: 'Approve action' })).toBeVisible({ timeout: 20_000 });
+    await expect(ws.getByText(/textbox "Card holder" \(in an iframe from localhost:\d+\)/).first()).toBeVisible();
+    await ws.getByRole('button', { name: 'Approve' }).click();
+
+    await expect(ws.getByText('Promo: Code SPRING applied. Card: Saved for Ada Lovelace.')).toBeVisible({ timeout: 25_000 });
+    expect(await page.evaluate(() => (window as unknown as { __events: unknown[] }).__events)).toEqual([{ promo: 'SPRING' }, { holder: 'Ada Lovelace' }]);
+
+    // What the model saw.
+    // Older observations are compacted in later requests, so read each tool result from the request that followed it.
+    const toolText = (i: number) => {
+      const req = server.requests.find((r) => r.messages.filter((m) => m.role === 'tool').length > i)!;
+      const m = req.messages.filter((m) => m.role === 'tool')[i]!;
+      return typeof m.content === 'string' ? m.content : JSON.stringify(m.content);
+    };
+    const [outline, scoped, found, apply] = [toolText(0), toolText(3), toolText(4), toolText(5)];
+    expect(outline).toMatch(/\[e\d+\] iframe "Promo":\n\s+\(frame content from http:\/\/127\.0\.0\.1:\d+\)\n[\s\S]*\[f\d+\.e\d+\] textbox "Promo code"/);
+    expect(outline).toMatch(/\[e\d+\] iframe "Card":\n\s+\(frame content from http:\/\/localhost:\d+\)\n\s+\[f\d+\.e\d+\] form:\n[\s\S]*\[f\d+\.e\d+\] textbox "Card holder"/);
+    expect(outline).not.toContain('Pixel');
+    expect(scoped).toContain('Showing the content of an iframe.');
+    expect(scoped).toMatch(/\[f\d+\.e\d+\] button "Save card"/);
+    expect(scoped).not.toContain('Promo code');
+    expect(found).toMatch(/\[f\d+\.e\d+\] button "Apply" \(in iframe "Promo"\)/);
+    expect(apply).toContain('This ran inside an iframe');
+  });
+
   test('missing provider produces an actionable error, not a crash', async ({ context, sw, server, extensionId }) => {
     await sw.evaluate(() => chrome.storage.local.set({ settings: { providers: [] } }));
     const page = await context.newPage();

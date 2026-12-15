@@ -17,6 +17,29 @@ test.describe('page tools in a real browser', () => {
     expect(out).toContain('Join thousands of happy users');
   });
 
+  test('iframes: the outline marks frames for splicing, and focus inside a frame delegates', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/frames.html`);
+    await page.frameLocator('iframe[title="Promo"]').getByLabel('Promo code').waitFor();
+    const snap = (await tool(sw, page, 'get_page')).result as { output: string; frames?: { token: string; line: number; depth: number }[] };
+    // Two usable frames; the 1×1 pixel frame is skipped.
+    expect(snap.frames).toHaveLength(2);
+    const lines = snap.output.split('\n');
+    expect(lines[snap.frames![0]!.line]).toMatch(/^\s*\[e\d+\] iframe "Promo":$/);
+    expect(lines[snap.frames![1]!.line]).toMatch(/^\s*\[e\d+\] iframe "Card":$/);
+    expect(snap.output).not.toContain('Pixel');
+    expect(snap.frames![0]!.token).toMatch(/^[0-9a-f]{32}$/);
+
+    // A key press without a ref goes to the focused element – which lives in the frame.
+    await page.frameLocator('iframe[title="Promo"]').getByLabel('Promo code').focus();
+    const pf = (await tool(sw, page, 'press_key', { key: 'Enter' }, true)) as { delegate?: { token: string; args: Record<string, unknown> } };
+    expect(pf.delegate).toEqual({ token: snap.frames![0]!.token, args: { key: 'Enter' } });
+    // read_text on the iframe element reads the frame, not the element.
+    const rt = (await tool(sw, page, 'read_text', { ref: refIn(snap.output, 'iframe', 'Card') })) as { delegate?: { args: Record<string, unknown> } };
+    expect(rt.delegate?.args).toEqual({});
+  });
+
   test('form interactions update framework state and are verified', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();

@@ -4,7 +4,7 @@ import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
 import { history } from '../platform/history';
 import type { Settings } from '../shared/settings';
 import { SessionManager } from './sessions';
-import { ensureContentScript, isScriptableUrl } from './tabTools';
+import { ensureContentScript, forgetFrameTokens, isScriptableUrl, recordFrameToken } from './tabTools';
 
 const log = createLogger('bg');
 const sessions = new SessionManager();
@@ -96,7 +96,10 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 // ---------- tabs ----------
-chrome.tabs.onRemoved.addListener((tabId) => sessions.onTabRemoved(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => {
+  forgetFrameTokens(tabId);
+  sessions.onTabRemoved(tabId);
+});
 chrome.tabs.onUpdated.addListener((tabId, info) => {
   if (info.status === 'complete') void sessions.onTabLoaded(tabId);
 });
@@ -130,6 +133,15 @@ chrome.runtime.onMessage.addListener((msg: RuntimeRequest, sender, sendResponse)
     case 'iaw.clearHistory':
       if (!isExtensionPage(sender)) return false;
       return reply(sessions.clearHistory().then(() => ({ ok: true })));
+    case 'iaw.frameToken':
+      if (sender.tab?.id !== undefined && sender.frameId) recordFrameToken(sender.tab.id, sender.frameId, msg.token);
+      return false;
+    case 'iaw.invokeTop': {
+      const tabId = sender.tab?.id;
+      if (tabId === undefined || !sender.frameId) return false;
+      const invoke: ContentRequest = { type: 'iaw.invoke', source: 'command' };
+      return reply(chrome.tabs.sendMessage(tabId, invoke, { frameId: 0 }).then(() => ({ ok: true })));
+    }
     case 'iaw.applyLocalEndpointRules':
       return reply(loadSettings().then(applyLocalEndpointRules).then(() => ({ ok: true })));
     default:

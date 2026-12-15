@@ -26,7 +26,7 @@ export interface MockServer {
 const text = (m: OAMessage | undefined) => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m!.content.map((p) => p.text ?? '').join('\n') : '');
 
 function refOf(snapshot: string, role: string, name: string): string {
-  const re = new RegExp(`\\[(e\\d+)\\] ${role} "${name}`);
+  const re = new RegExp(`\\[((?:f\\d+\\.)?e\\d+)\\] ${role} "${name}`);
   const m = re.exec(snapshot);
   if (!m) throw new Error(`mock brain: no ${role} "${name}" in snapshot:\n${snapshot.slice(0, 3000)}`);
   return m[1]!;
@@ -66,6 +66,31 @@ function brain(messages: OAMessage[]): Reply {
       const line = lastText.split('\n').find((l) => l.includes('Thanks')) ?? '(no confirmation found)';
       return { text: `Submitted. The page confirms: ${line.trim()}` };
     }
+  }
+
+  if (firstUser.includes('embedded checkout')) {
+    const all = toolMsgs.map(text).join('\n');
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Promo code'), text: 'SPRING' } },
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Card holder'), text: 'Ada Lovelace' } },
+          { name: 'get_page', arguments: { scope: refOf(lastText, 'iframe', 'Card') } },
+        ],
+      };
+    }
+    if (step === 2) return { calls: [{ name: 'find', arguments: { query: 'apply', role: 'button' } }] };
+    if (step === 3) {
+      return {
+        calls: [
+          { name: 'click', arguments: { ref: refOf(lastText, 'button', 'Apply') } },
+          { name: 'click', arguments: { ref: refOf(all, 'button', 'Save card') } },
+        ],
+      };
+    }
+    const status = (re: RegExp) => re.exec(all)?.[0] ?? 'missing';
+    return { text: `Promo: ${status(/Code SPRING applied/)}. Card: ${status(/Saved for Ada Lovelace/)}.` };
   }
 
   if (firstUser.includes('summarize')) {

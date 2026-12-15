@@ -1,3 +1,5 @@
+import type { FrameSlot } from '../../shared/tools';
+import { frameTitle, frameToken, isUsableFrame } from './frames';
 import type { RefRegistry } from './refs';
 import {
   collapse,
@@ -73,6 +75,8 @@ export interface SnapshotResult {
   text: string;
   interactiveCount: number;
   truncated: boolean;
+  /** Child frames to splice in below their iframe line (line indexes into `text`). */
+  frames: FrameSlot[];
 }
 
 /**
@@ -83,7 +87,11 @@ export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): Snapsho
   const first = snapshotOnce(refs, opts);
   if (!first.truncated || opts.fullPage === false || opts.scope) return first;
   const viewport = snapshotOnce(refs, { ...opts, fullPage: false });
-  return { ...viewport, text: `[Large page: showing the visible viewport only. Scroll, use find, or read_text for the rest.]\n${viewport.text}` };
+  return {
+    ...viewport,
+    text: `[Large page: showing the visible viewport only. Scroll, use find, or read_text for the rest.]\n${viewport.text}`,
+    frames: viewport.frames.map((f) => ({ ...f, line: f.line + 1 })),
+  };
 }
 
 function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotResult {
@@ -94,6 +102,7 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
   let truncated = false;
   let interactiveCount = 0;
   let omittedOffscreen = 0;
+  const frames: FrameSlot[] = [];
   /** Names of recently emitted controls: label text repeating them is noise. */
   const recentNames: string[] = [];
 
@@ -169,8 +178,17 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
       return;
     }
 
-    if (tag === 'iframe') {
-      if (!offscreen) emit(depth, `iframe${el.getAttribute('title') ? ` "${collapse(el.getAttribute('title'), 60)}"` : ''} (content not accessible)`);
+    if (tag === 'iframe' || tag === 'frame') {
+      if (offscreen || !isUsableFrame(el)) return;
+      const title = frameTitle(el);
+      const token = frameToken(el);
+      if (!token) {
+        emit(depth, `iframe${title ? ` "${title}"` : ''} (content not accessible)`);
+        return;
+      }
+      const before = lines.length;
+      emit(depth, `[${refs.refFor(el)}] iframe${title ? ` "${title}"` : ''}:`);
+      if (lines.length > before) frames.push({ token, line: lines.length - 1, depth });
       return;
     }
 
@@ -207,7 +225,7 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
   if (truncated) lines.push(`[… outline truncated at ${maxChars} characters. Use find, read_text, scroll, or get_page with scope to see more.]`);
   if (omittedOffscreen) lines.push(`[${omittedOffscreen} interactive elements outside the viewport omitted]`);
   refs.prune();
-  return { text: lines.join('\n'), interactiveCount, truncated };
+  return { text: lines.join('\n'), interactiveCount, truncated, frames };
 }
 
 export function pageHeader(): string {

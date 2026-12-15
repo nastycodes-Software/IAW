@@ -1,5 +1,5 @@
 import type { InvocationContext, SessionEvent, SessionState, SessionSummary } from './session';
-import type { PageToolRequest } from './tools';
+import type { PageToolRequest, RepostFrameTokensRequest } from './tools';
 
 export const SESSION_PORT = 'iaw.session';
 
@@ -28,7 +28,11 @@ export type RuntimeRequest =
   | { type: 'iaw.getSession'; sessionId: string }
   | { type: 'iaw.deleteSession'; sessionId: string }
   | { type: 'iaw.clearHistory' }
-  | { type: 'iaw.applyLocalEndpointRules' };
+  | { type: 'iaw.applyLocalEndpointRules' }
+  /** Invocation hotkey pressed inside a subframe: open IAW in the top frame. */
+  | { type: 'iaw.invokeTop' }
+  /** A subframe reports the token its parent gave it (sender.frameId identifies the frame). */
+  | { type: 'iaw.frameToken'; token: string };
 
 /** Background → content script. */
-export type ContentRequest = PageToolRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean };
+export type ContentRequest = PageToolRequest | RepostFrameTokensRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean };

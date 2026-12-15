@@ -2,6 +2,7 @@ import type { ContentRequest, RuntimeRequest } from '../shared/messages';
 import { DEFAULT_SETTINGS, hotkeyMatches, isSiteDisabled, type Settings } from '../shared/settings';
 import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
 import type { ContentBridge, OpenRequest, TargetInfo } from './bridge';
+import { isTopFrame, listenForFrameToken, repostFrameTokens } from './dom/frames';
 import { RefRegistry } from './dom/refs';
 import { describeElement, isOwnUi } from './dom/semantics';
 import { meaningfulTargetAt, selectionInfo } from './dom/text';
@@ -12,6 +13,10 @@ import { handleToolRequest } from './tools';
  * Content bootstrap – injected into every http(s) page. Deliberately small:
  * no UI framework. It listens for the invocation shortcut, hosts the page
  * tools and loads the overlay bundle on first use.
+ *
+ * In subframes it is injected on demand by the background (frame-aware page
+ * tools) and only hosts the tools and the agent cursor; the hotkey is
+ * forwarded to the top frame, where the overlay lives.
  */
 (() => {
   if (globalThis.__iawContentLoaded) return;
@@ -20,6 +25,19 @@ import { handleToolRequest } from './tools';
   let settings: Settings = DEFAULT_SETTINGS;
   const listeners = new Set<(s: Settings) => void>();
   const refs = new RefRegistry();
+  /** One registry per ref prefix: "e" in the top frame, "f<frameId>.e" in a subframe. */
+  const registries = new Map<string, RefRegistry>([['e', refs]]);
+  const registryFor = (prefix = 'e') => {
+    if (!/^(e|f\d+\.e)$/.test(prefix)) prefix = 'e';
+    let r = registries.get(prefix);
+    if (!r) registries.set(prefix, (r = new RefRegistry(prefix)));
+    return r;
+  };
+  const top = isTopFrame();
+  listenForFrameToken((token) => {
+    const req: RuntimeRequest = { type: 'iaw.frameToken', token };
+    void chrome.runtime.sendMessage(req).catch(() => undefined);
+  });
   const indicator = new AgentIndicator();
   const pointer = { x: innerWidth / 2, y: innerHeight / 3 };
   const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,7 +67,7 @@ import { handleToolRequest } from './tools';
     targetAt,
     describe: describeElement,
   };
-  globalThis.__iawBridge = bridge;
+  if (top) globalThis.__iawBridge = bridge;
 
   addEventListener(
     'pointermove',
@@ -71,6 +89,11 @@ import { handleToolRequest } from './tools';
 
   async function invoke(source: OpenRequest['source']) {
     if (disabledHere()) return;
+    if (!top) {
+      const req: RuntimeRequest = { type: 'iaw.invokeTop' };
+      await chrome.runtime.sendMessage(req).catch(() => undefined);
+      return;
+    }
     if (globalThis.__iawOverlay?.isOpen()) {
       globalThis.__iawOverlay.close();
       return;
@@ -112,9 +135,15 @@ import { handleToolRequest } from './tools';
         indicator.setActive(msg.active);
         sendResponse({ ok: true });
         return false;
-      case 'iaw.tool':
-        void handleToolRequest({ refs, indicator, redactValues: () => settings.privacy.redactFormValues }, msg.name, msg.args ?? {}, msg.preflight === true).then(sendResponse);
+      case 'iaw.tool': {
+        const env = { refs: registryFor(msg.refPrefix), indicator, redactValues: () => settings.privacy.redactFormValues, embedded: msg.embedded };
+        void handleToolRequest(env, msg.name, msg.args ?? {}, msg.preflight === true).then(sendResponse);
         return true;
+      }
+      case 'iaw.repostFrameTokens':
+        repostFrameTokens();
+        sendResponse({ ok: true });
+        return false;
       default:
         return false;
     }

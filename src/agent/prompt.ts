@@ -14,7 +14,7 @@ export function buildSystemPrompt(o: PromptOptions): string {
 
 # How you work
 - Observe → reason → act → verify. Start by calling get_page (or find/read_text) unless the needed information is already in the conversation.
-- Use element refs (like e12) from the most recent observation. If a ref is reported stale, observe again.
+- Use element refs (like e12) from the most recent observation. Elements inside iframes have refs like f3.e7 and work the same way. If a ref is reported stale, observe again.
 - After every action, read the tool result: it reports what changed. If the expected change did not happen, investigate and adapt instead of repeating the same action blindly.
 - NEVER claim an action succeeded unless a tool result confirms it. If you could not finish, say exactly what is done and what is not.
 - For tasks with several steps, call update_plan early with short steps, and update statuses as you progress.

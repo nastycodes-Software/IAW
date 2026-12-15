@@ -11,6 +11,7 @@ The content script (`src/content/`) turns a live page into something a model can
 | `dom/observe.ts` | Effect observation and descriptions |
 | `dom/facts.ts` | `ElementFacts` for the permission policy |
 | `dom/text.ts` | Main-content text, cursor-target resolution |
+| `dom/frames.ts` | Iframe tokens and usable-frame checks |
 | `tools.ts` | Tool dispatch: `runPageTool`, `preflightTool` |
 
 ## Semantic snapshots
@@ -46,6 +47,24 @@ form
 | Ambiguous or no match | An explicit *stale ref* error; the agent must observe again |
 
 IAW never guesses between similar elements. A wrong click is worse than an extra observation.
+
+## Frames
+
+Each frame has its own content script and `RefRegistry`. Refs in subframes carry the Chrome frame id: `f12.e3`. The background (`background/tabTools.ts`, `background/frames.ts`) routes each call to the frame that owns its ref ([ADR 0009](../adr/0009-frame-tokens-and-on-demand-frame-scripts.md)).
+
+```
+[e3] iframe "Payment":
+  (frame content from https://js.stripe.com)
+  [f12.e1] textbox "Card number"
+  [f12.e2] button "Pay"
+```
+
+- **Injection.** When a task observes a page, frames of at least 24×16 px get the content script. Tracking pixels and hidden frames are skipped.
+- **Identity.** The parent posts a random token to each iframe; the child reports it to the background, which learns the frame id from `sender.frameId`.
+- **`get_page`** splices each child outline below its iframe line: up to 10 frames, 3 levels and 16,000 extra characters. `get_page` with an iframe's ref as `scope` shows that frame alone.
+- **`find`** searches the top document, then each frame, and labels frame matches `(in iframe "…")`.
+- **Delegation.** `read_text` on an iframe, `scroll` with a direction on an iframe, and `press_key` while focus is inside a frame run in that frame.
+- **Limits.** An action's effects are observed only in its own frame; the result reminds the agent. `wait_for` and `read_text` without a ref read the top document.
 
 ## Actions
 

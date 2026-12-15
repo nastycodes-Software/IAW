@@ -27,6 +27,7 @@ _Last updated: 2026-12-15 · Version 0.1.0_
 | Framework-controlled inputs, selects, custom checkboxes, Enter-to-submit | ✅ | `dom-tools.spec.ts` |
 | Stable refs across re-renders, explicit stale-ref errors | ✅ | `dom-tools.spec.ts`, `agent.spec.ts` |
 | Occlusion detection, form-validation feedback | ✅ | `dom-tools.spec.ts` |
+| Iframes: nested outlines, frame refs, cross-frame `find`, delegation, same- and cross-origin | ✅ | `agent.spec.ts`, `dom-tools.spec.ts`, `frames.test.ts` |
 | Screenshots for vision models | 🟡 | Implemented; not exercised with a live vision model |
 
 ### Safety
@@ -51,7 +52,7 @@ _Last updated: 2026-12-15 · Version 0.1.0_
 
 ## Known limitations
 
-- **Iframes.** Not traversed. Same-origin frames show as `iframe (content not accessible)`, and cross-origin frames are not inspected.
+- **Iframes.** An action's effects are observed only in the frame that acted. `wait_for` and `read_text` without a ref read the top document. Frames smaller than 24×16 px are ignored.
 - **Synthetic input.** Events have `isTrusted = false`, and a few sites ignore them.
 - **Native dialogs.** `alert` / `confirm` block page tools until the user closes them.
 - **Scope.** One active task per tab, and each task acts in a single tab.
@@ -61,11 +62,9 @@ _Last updated: 2026-12-15 · Version 0.1.0_
 
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | Live verification of Anthropic, OpenAI and LM Studio | Close the 🟡 rows above |
-| 2 | Frame-aware refs (`all_frames`, frame ids) | Embedded forms, editors and checkouts |
-| 3 | Opt-in trusted input via `chrome.debugger` | Sites that reject synthetic events |
-| 4 | Multi-tab tasks with per-task tab groups | Comparing and collecting across pages |
-| 5 | Prompt caching and per-provider token budgets | Cost and latency on long tasks |
-| 6 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
-| 7 | Export and import of settings (without keys) and transcripts | Backup and sharing |
-| 8 | UI localisation (starting with German) | Risk keywords already cover English and German |
+| 1 | Opt-in trusted input via `chrome.debugger` | Sites that reject synthetic events |
+| 2 | Multi-tab tasks with per-task tab groups | Comparing and collecting across pages |
+| 3 | Prompt caching and per-provider token budgets | Cost and latency on long tasks |
+| 4 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
+| 5 | Export and import of settings (without keys) and transcripts | Backup and sharing |
+| 6 | UI localisation (starting with German) | Risk keywords already cover English and German |

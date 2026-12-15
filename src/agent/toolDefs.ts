@@ -2,10 +2,11 @@ import type { ToolSpec } from '../providers/types';
 
 /**
  * Tool catalogue exposed to the model. Element references (`ref`) come from
- * page snapshots (e.g. "e12"); they survive DOM re-renders where possible.
+ * page snapshots (e.g. "e12", or "f3.e7" inside an iframe); they survive DOM
+ * re-renders where possible.
  */
 
-const ref = { type: 'string', description: 'Element reference from the page snapshot, e.g. "e12".' } as const;
+const ref = { type: 'string', description: 'Element reference from the page snapshot, e.g. "e12" (or "f3.e7" for an element inside an iframe).' } as const;
 
 export const PAGE_TOOLS: ToolSpec[] = [
   {
