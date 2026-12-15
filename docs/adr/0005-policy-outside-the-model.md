@@ -1,9 +1,6 @@
 # ADR 0005 – Enforce the permission policy outside the model
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

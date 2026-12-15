@@ -1,9 +1,6 @@
 # ADR 0001 – Run the agent in the background service worker
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

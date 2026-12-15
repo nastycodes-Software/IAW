@@ -1,9 +1,6 @@
 # ADR 0007 – Strip the Origin header for local providers
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

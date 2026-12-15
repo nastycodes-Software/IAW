@@ -1,9 +1,6 @@
 # ADR NNNN – Title in imperative form
 
-| | |
-| --- | --- |
-| **Status** | Proposed · Accepted · Superseded by ADR NNNN |
-| **Date** | YYYY-MM-DD |
+> **Status:** Proposed / Accepted / Superseded by ADR NNNN · **Date:** YYYY-MM-DD
 
 ## Context
 

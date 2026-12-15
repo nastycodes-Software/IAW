@@ -4,17 +4,9 @@
 
 ## The loop
 
-```
-user turn ─► reason ─► tool calls? ──no──► answer ─► completed
-               ▲            │yes
-               │            ▼
-               │     validate ─► preflight ─► classify ─► decide
-               │                                         │
-               │                         allow ◄─────────┼────► deny
-               │                           │          confirm
-               │                           ▼             │
-               └──── wrap result ◄── act + verify ◄── approved?
-```
+<p align="center">
+  <img src="../assets/agent-loop.svg" alt="Agent loop: user turn, reason, tool calls, validate and preflight, policy decision, act and observe, wrap as untrusted, then the next step" width="100%">
+</p>
 
 1. **Observe.** The user turn carries the invocation context: URL, title, target ref and selection. The model then observes the page through tools; nothing is sent upfront.
 2. **Reason.** The model gets the system prompt (`prompt.ts`), the compacted history and the tool catalogue. Text deltas stream to the UI as they arrive.
@@ -60,6 +52,24 @@ Tool definitions live in `src/agent/toolDefs.ts`. Each one has a human-readable 
 Every tool output is wrapped by `wrapUntrusted` in `<untrusted_page_content id="NONCE" source="…">`. The nonce is generated per session. `neutralize` defuses forged envelope tags and role markers, and `detectInjection` adds an inline warning when it finds instruction-like phrasing. See the [Security model](security.md#prompt-injection).
 
 ## Control
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> running: start
+  running --> awaiting_confirmation: consequential action
+  awaiting_confirmation --> running: approve / decline
+  running --> paused: pause
+  paused --> running: resume
+  running --> completed: final answer
+  running --> failed: error · limit · interruption
+  running --> cancelled: cancel
+  failed --> running: retry
+  completed --> running: follow-up
+```
+
+*Cancel* works from every active state (running, paused, awaiting confirmation). *Retry* also restarts cancelled runs.
+
 
 | Operation | Behaviour |
 | --- | --- |

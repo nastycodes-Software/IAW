@@ -1,9 +1,6 @@
 # ADR 0004 – Semantic DOM observations first, screenshots optional
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

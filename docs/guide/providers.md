@@ -23,6 +23,19 @@ Each provider has three capabilities. Each can be *Auto*, *On* or *Off*.
 | Native tool calling | Use native tools. If the server rejects them, switch to prompted tools | The model has no native tool support |
 | Vision | Offer the screenshot tool to models known to accept images | The model is text-only |
 
+```mermaid
+flowchart LR
+  S{"Native tool calling"} -->|On| N["Native tools"]
+  S -->|Off| P["Prompted tools"]
+  S -->|Auto| A["Native tools first"]
+  A -->|"server rejects tools"| P
+
+  classDef gate fill:#fff7ed,stroke:#ea580c,color:#431407
+  classDef core fill:#eef2ff,stroke:#4f46e5,color:#1e1b4b
+  class S gate
+  class N,P,A core
+```
+
 With **prompted tools**, IAW describes the tools in the system prompt. The model replies with `<tool_call>{…}</tool_call>` blocks, which IAW parses and hides from the visible answer. This lets models without function calling operate pages too, though less reliably.
 
 ## Setup

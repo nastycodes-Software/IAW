@@ -20,6 +20,10 @@ IAW acts inside the user's logged-in browser, so the bar is high. This document 
 | Web page content | **Untrusted**, including text, attributes, titles and URLs |
 | Page scripts | **Hostile**. They may observe the DOM, synthesise events or forge UI |
 
+<p align="center">
+  <img src="../assets/trust-boundaries.svg" alt="Trust boundaries: the user and IAW UI are trusted, web page content is untrusted, and the permission policy gates every action on the page" width="100%">
+</p>
+
 ## Threats and mitigations
 
 | Threat | Mitigation |
@@ -66,11 +70,9 @@ Detection is heuristic. The hard boundary is the policy below: an injection can 
 
 **Decision** (`decide`):
 
-1. Observation tools are always allowed.
-2. *Confirm every action* → confirm.
-3. Critical → confirm, regardless of autonomy.
-4. *Autonomous* → allow.
-5. Otherwise, confirm if any enabled category matches.
+<p align="center">
+  <img src="../assets/policy-decision.svg" alt="Permission decision: observation tools are allowed; confirm-every-action asks; critical risks ask; autonomous allows; otherwise an enabled matching category asks, else allow" width="100%">
+</p>
 
 Signals can only *raise* caution. Search forms are exempt from `submit`, so searching never asks.
 

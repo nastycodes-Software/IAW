@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>IAW architecture: web page, service worker, extension pages, storage and network</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#475569"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="640" rx="16" fill="#ffffff"/>
+
+  <!-- ===== Lane: web page ===== -->
+  <rect x="20" y="20" width="960" height="140" rx="12" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="40" y="46" font-size="13" font-weight="600" fill="#9a3412" letter-spacing="0.4">WEB PAGE · ISOLATED WORLD</text>
+
+  <g filter="url(#shadow)">
+    <rect x="50" y="62" width="300" height="76" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="1.5"/>
+    <rect x="650" y="62" width="300" height="76" rx="10" fill="#ffffff" stroke="#ea580c" stroke-width="1.5"/>
+  </g>
+  <text x="200" y="92" text-anchor="middle" font-size="16" font-weight="600" fill="#431407">content.js</text>
+  <text x="200" y="116" text-anchor="middle" font-size="12.5" fill="#7c2d12">hotkey · page tools · element refs · agent cursor</text>
+  <text x="800" y="92" text-anchor="middle" font-size="16" font-weight="600" fill="#431407">overlay.js</text>
+  <text x="800" y="116" text-anchor="middle" font-size="12.5" fill="#7c2d12">command bar · task card · approvals</text>
+
+  <!-- ===== Lane: service worker ===== -->
+  <rect x="20" y="200" width="960" height="210" rx="12" fill="#eef2ff" stroke="#a5b4fc"/>
+  <text x="40" y="226" font-size="13" font-weight="600" fill="#3730a3" letter-spacing="0.4">SERVICE WORKER · background.js</text>
+
+  <g filter="url(#shadow)" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5">
+    <rect x="100" y="244" width="200" height="56" rx="10"/>
+    <rect x="400" y="244" width="200" height="56" rx="10"/>
+    <rect x="690" y="244" width="220" height="56" rx="10"/>
+    <rect x="100" y="334" width="200" height="56" rx="10"/>
+    <rect x="400" y="334" width="200" height="56" rx="10"/>
+  </g>
+  <g text-anchor="middle" fill="#1e1b4b">
+    <text x="200" y="270" font-size="15" font-weight="600">TabToolHost</text>
+    <text x="200" y="289" font-size="12" fill="#4338ca">page tools · navigation</text>
+    <text x="500" y="270" font-size="15" font-weight="600">AgentRuntime</text>
+    <text x="500" y="289" font-size="12" fill="#4338ca">observe · reason · act · verify</text>
+    <text x="800" y="270" font-size="15" font-weight="600">SessionManager</text>
+    <text x="800" y="289" font-size="12" fill="#4338ca">sessions · events · persistence</text>
+    <text x="200" y="360" font-size="15" font-weight="600">ModelClient</text>
+    <text x="200" y="379" font-size="12" fill="#4338ca">OpenAI · Anthropic · Ollama</text>
+    <text x="500" y="360" font-size="15" font-weight="600">Permission policy</text>
+    <text x="500" y="379" font-size="12" fill="#4338ca">risk rules · injection defenses</text>
+  </g>
+
+  <!-- ===== Lane: storage & network ===== -->
+  <rect x="20" y="450" width="550" height="170" rx="12" fill="#fefce8" stroke="#fde047"/>
+  <text x="40" y="476" font-size="13" font-weight="600" fill="#854d0e" letter-spacing="0.4">STORAGE &amp; NETWORK</text>
+
+  <!-- model provider (pill) -->
+  <rect x="50" y="496" width="180" height="72" rx="36" fill="#f8fafc" stroke="#64748b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="140" y="527" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">Model provider</text>
+  <text x="140" y="546" text-anchor="middle" font-size="12" fill="#475569">cloud or local</text>
+
+  <!-- IndexedDB (cylinder) -->
+  <g fill="#ffffff" stroke="#ca8a04" stroke-width="1.5" filter="url(#shadow)">
+    <path d="M250 504 v56 a70 10 0 0 0 140 0 v-56"/>
+    <ellipse cx="320" cy="504" rx="70" ry="10"/>
+  </g>
+  <text x="320" y="538" text-anchor="middle" font-size="15" font-weight="600" fill="#422006">IndexedDB</text>
+  <text x="320" y="557" text-anchor="middle" font-size="12" fill="#854d0e">secrets · history</text>
+
+  <!-- chrome.storage.local (cylinder) -->
+  <g fill="#ffffff" stroke="#ca8a04" stroke-width="1.5" filter="url(#shadow)">
+    <path d="M410 504 v56 a70 10 0 0 0 140 0 v-56"/>
+    <ellipse cx="480" cy="504" rx="70" ry="10"/>
+  </g>
+  <text x="480" y="538" text-anchor="middle" font-size="13" font-weight="600" fill="#422006">storage.local</text>
+  <text x="480" y="557" text-anchor="middle" font-size="12" fill="#854d0e">settings</text>
+
+  <!-- ===== Lane: extension pages ===== -->
+  <rect x="590" y="450" width="390" height="170" rx="12" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="610" y="476" font-size="13" font-weight="600" fill="#065f46" letter-spacing="0.4">EXTENSION PAGES</text>
+
+  <g filter="url(#shadow)" fill="#ffffff" stroke="#059669" stroke-width="1.5">
+    <rect x="610" y="496" width="130" height="72" rx="10"/>
+    <rect x="770" y="496" width="190" height="72" rx="10"/>
+  </g>
+  <text x="675" y="529" text-anchor="middle" font-size="15" font-weight="600" fill="#052e16">Options</text>
+  <text x="675" y="548" text-anchor="middle" font-size="12" fill="#047857">settings · keys</text>
+  <text x="865" y="529" text-anchor="middle" font-size="15" font-weight="600" fill="#052e16">Workspace</text>
+  <text x="865" y="548" text-anchor="middle" font-size="12" fill="#047857">side panel · history</text>
+
+  <!-- ===== Connections ===== -->
+  <g fill="none" stroke="#475569" stroke-width="1.6">
+    <!-- content.js <-> TabToolHost -->
+    <path d="M200 140 V242" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <!-- overlay.js <-> SessionManager -->
+    <path d="M800 140 V242" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <!-- SessionManager -> AgentRuntime -->
+    <path d="M690 272 H602" marker-end="url(#arrow)"/>
+    <!-- AgentRuntime -> TabToolHost -->
+    <path d="M400 272 H302" marker-end="url(#arrow)"/>
+    <!-- AgentRuntime -> Policy -->
+    <path d="M500 300 V332" marker-end="url(#arrow)"/>
+    <!-- AgentRuntime -> ModelClient -->
+    <path d="M430 300 V318 H340 V362 H302" marker-end="url(#arrow)"/>
+    <!-- ModelClient -> provider -->
+    <path d="M140 390 V494" marker-end="url(#arrow)"/>
+    <!-- SessionManager -> IndexedDB -->
+    <path d="M720 300 V430 H320 V492" marker-end="url(#arrow)"/>
+    <!-- SessionManager <-> Workspace -->
+    <path d="M865 302 V494" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <!-- Options -> storage.local -->
+    <path d="M610 532 H552" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- ===== Edge labels ===== -->
+  <g font-size="12" fill="#334155">
+    <rect x="210" y="166" width="104" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="262" y="181" text-anchor="middle">tool requests</text>
+    <rect x="810" y="166" width="122" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="871" y="181" text-anchor="middle">port iaw.session</text>
+    <rect x="737" y="404" width="122" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="798" y="419" text-anchor="middle">port iaw.session</text>
+    <rect x="150" y="414" width="128" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1"/>
+    <text x="214" y="429" text-anchor="middle">HTTPS / localhost</text>
+  </g>
+</svg>

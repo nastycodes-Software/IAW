@@ -1,9 +1,6 @@
 # ADR 0008 – Prompted tool calling as a fallback
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

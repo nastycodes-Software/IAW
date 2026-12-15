@@ -39,3 +39,4 @@ IAW (Interactive AI Worker) is a Manifest V3 extension for Brave and Chromium. I
 - Documentation is in English and lives next to the code. A change in behaviour updates its document in the same commit.
 - Statements about status are evidence-based. A capability counts as *verified* only when a named test exercises it.
 - Each significant, hard-to-reverse decision gets an ADR. See the [ADR template](adr/template.md).
+- Diagrams: Mermaid for sequence, state and dependency diagrams, which GitHub renders natively. Hand-drawn SVG in [`assets/`](assets/) for layouts that Mermaid cannot place cleanly. SVGs use the shared palette: indigo for core, orange for decisions and the page, green for trusted parts and outcomes, red for untrusted parts and approvals.

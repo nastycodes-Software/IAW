@@ -1,9 +1,6 @@
 # ADR 0002 – Store API keys in extension-origin IndexedDB
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

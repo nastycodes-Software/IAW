@@ -34,7 +34,7 @@ npm i; npm run build
 
 ## ⌨ Shortcuts
 
-| | |
+| Shortcut | Action |
 |---|---|
 | <kbd>Alt</kbd>+<kbd>I</kbd> | Invoke at the cursor |
 | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> | Open the workspace |

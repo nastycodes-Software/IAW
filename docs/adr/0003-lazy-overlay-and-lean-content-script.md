@@ -1,9 +1,6 @@
 # ADR 0003 – Lean content script, overlay injected on demand
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 

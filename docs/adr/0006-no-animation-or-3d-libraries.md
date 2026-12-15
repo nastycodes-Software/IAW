@@ -1,9 +1,6 @@
 # ADR 0006 – CSS-only motion; no GSAP, Three.js or Trystero
 
-| | |
-| --- | --- |
-| **Status** | Accepted |
-| **Date** | 2026-12-15 |
+> **Status:** Accepted · **Date:** 2026-12-15
 
 ## Context
 
