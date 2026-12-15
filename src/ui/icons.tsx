@@ -73,3 +73,18 @@ export const IconPalette = make([
 ]);
 export const IconDot = make(['M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0'], { fill: true });
 export const IconLoader = make(['M12 3a9 9 0 1 0 9 9']);
+
+/**
+ * The IAW mark: ink tile, paper cursor, signal-orange spark. Fixed colours,
+ * independent of theme and accent, so it matches the extension icon. Geometry
+ * mirrors MARK in scripts/icons.mjs.
+ */
+export function IawMark({ size = 32, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" className={className}>
+      <rect x="1.25" y="1.25" width="97.5" height="97.5" rx="21" fill="#14130f" stroke="rgb(244 242 236 / 0.16)" strokeWidth="2.5" />
+      <path d="M30.4 24.8 L30.4 68 L43.2 55.8 L52.2 74.4 L59.8 71.2 L51.2 53 L68.8 53 Z" fill="#f4f2ec" />
+      <path d="M72 14 L75.6 26.4 L88 30 L75.6 33.6 L72 46 L68.4 33.6 L56 30 L68.4 26.4 Z" fill="#ff4a1c" />
+    </svg>
+  );
+}

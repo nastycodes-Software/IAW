@@ -141,7 +141,7 @@ function ProviderEditor({ initial, isNew, onDone }: { initial: ProviderConfig; i
     <Card className="animate-in p-5">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h3 className="text-md font-semibold">{isNew ? `Add ${preset.label}` : `Edit ${initial.name}`}</h3>
+          <h3 className="iaw-heading text-lg">{isNew ? `Add ${preset.label}` : `Edit ${initial.name}`}</h3>
           <p className="text-xs text-subtle">{preset.description}</p>
         </div>
         <IconButton label="Close editor" onClick={onDone}>
@@ -324,7 +324,7 @@ export function ProvidersSection({ settings }: { settings: Settings }) {
       {!editing &&
         (adding ? (
           <Card className="p-5">
-            <h3 className="mb-1 text-md font-semibold">Add a provider</h3>
+            <h3 className="iaw-heading mb-1 text-lg">Add a provider</h3>
             <p className="mb-4 text-sm text-muted">Use a cloud API or a model running locally on your machine.</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {KIND_ORDER.map((k) => {

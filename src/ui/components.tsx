@@ -7,16 +7,16 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
 type Size = 'xs' | 'sm' | 'md';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg hover:brightness-110 active:brightness-95 shadow-sm',
-  secondary: 'bg-surface-2 text-fg hover:bg-surface-3',
-  ghost: 'text-muted hover:text-fg hover:bg-surface-2',
-  danger: 'bg-danger text-white hover:brightness-110',
-  outline: 'border border-line text-fg hover:bg-surface-2',
+  primary: 'bg-accent text-accent-fg hover:brightness-[0.92] active:brightness-[0.85]',
+  secondary: 'bg-fg text-bg hover:bg-fg/85',
+  ghost: 'text-muted hover:text-fg hover:bg-fg/[0.06]',
+  danger: 'bg-danger text-accent-fg hover:brightness-[0.92]',
+  outline: 'border border-line-strong text-fg hover:border-fg hover:bg-fg/[0.04]',
 };
 const SIZES: Record<Size, string> = {
-  xs: 'h-6 px-2 text-xs gap-1 rounded',
-  sm: 'h-7 px-2.5 text-sm gap-1.5 rounded-md',
-  md: 'h-9 px-3.5 text-sm gap-2 rounded-md',
+  xs: 'h-6 px-2.5 gap-1',
+  sm: 'h-7 px-3 gap-1.5',
+  md: 'h-9 px-5 gap-2',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -33,7 +33,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type="button"
       disabled={disabled || loading}
       className={cx(
-        'iaw-focus inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium transition-[background-color,filter,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-50',
+        'iaw-focus iaw-label inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap rounded-full transition-[background-color,border-color,filter,color,box-shadow] duration-150 disabled:pointer-events-none disabled:opacity-40',
         VARIANTS[variant],
         SIZES[size],
         className,
@@ -60,7 +60,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cx(
-        'iaw-focus h-9 w-full rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-subtle transition-colors focus:border-accent/60 disabled:opacity-60',
+        'iaw-focus h-9 w-full rounded-md border border-line-strong bg-transparent px-3 text-sm text-fg placeholder:text-subtle transition-colors hover:border-fg/50 focus:border-accent disabled:opacity-60',
         className,
       )}
       {...rest}
@@ -72,7 +72,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return (
     <textarea
       ref={ref}
-      className={cx('iaw-focus iaw-scroll w-full resize-y rounded-md border border-line bg-surface px-3 py-2 text-sm text-fg placeholder:text-subtle focus:border-accent/60', className)}
+      className={cx('iaw-focus iaw-scroll w-full resize-y rounded-md border border-line-strong bg-transparent px-3 py-2 text-sm text-fg placeholder:text-subtle transition-colors hover:border-fg/50 focus:border-accent', className)}
       {...rest}
     />
   );
@@ -80,7 +80,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cx('iaw-focus h-9 w-full rounded-md border border-line bg-surface px-2.5 text-sm text-fg focus:border-accent/60', className)} {...rest}>
+    <select className={cx('iaw-focus h-9 w-full rounded-md border border-line-strong bg-surface px-2.5 text-sm text-fg transition-colors hover:border-fg/50 focus:border-accent', className)} {...rest}>
       {children}
     </select>
   );
@@ -97,30 +97,30 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={cx(
         'iaw-focus relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50',
-        checked ? 'bg-accent' : 'bg-surface-3',
+        checked ? 'bg-accent' : 'bg-fg/20',
       )}
     >
-      <span className={cx('inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ease-spring', checked ? 'translate-x-[18px]' : 'translate-x-[2px]')} />
+      <span className={cx('inline-block h-4 w-4 rounded-full bg-accent-fg transition-transform duration-200 ease-spring', checked ? 'translate-x-[18px]' : 'translate-x-[2px]')} />
     </button>
   );
 }
 
 type Tone = 'neutral' | 'accent' | 'success' | 'warn' | 'danger' | 'info';
 const TONES: Record<Tone, string> = {
-  neutral: 'bg-surface-3 text-muted',
-  accent: 'bg-accent/15 text-accent',
-  success: 'bg-success/15 text-success',
-  warn: 'bg-warn/15 text-warn',
-  danger: 'bg-danger/15 text-danger',
-  info: 'bg-info/15 text-info',
+  neutral: 'border-line-strong text-muted',
+  accent: 'border-accent/40 bg-accent/10 text-accent',
+  success: 'border-success/40 bg-success/10 text-success',
+  warn: 'border-warn/40 bg-warn/10 text-warn',
+  danger: 'border-danger/40 bg-danger/10 text-danger',
+  info: 'border-info/40 bg-info/10 text-info',
 };
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cx('inline-flex h-5 items-center gap-1 rounded px-1.5 text-2xs font-medium', TONES[tone], className)}>{children}</span>;
+  return <span className={cx('inline-flex h-5 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-medium uppercase tracking-wide', TONES[tone], className)}>{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-surface-2 px-1 font-sans text-2xs font-medium text-muted">{children}</kbd>;
+  return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line-strong px-1 font-mono text-2xs font-medium text-muted">{children}</kbd>;
 }
 
 export function Spinner({ size = 14, className }: { size?: number; className?: string }) {
@@ -130,7 +130,7 @@ export function Spinner({ size = 14, className }: { size?: number; className?: s
 export function Field({ label, hint, children, htmlFor }: { label: ReactNode; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={htmlFor} className="text-sm font-medium text-fg">
+      <label htmlFor={htmlFor} className="iaw-label text-muted">
         {label}
       </label>
       {children}
@@ -154,7 +154,7 @@ export function Row({ title, description, children }: { title: ReactNode; descri
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
   const id = useId();
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md bg-surface-2 p-0.5" id={id}>
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-line-strong p-0.5" id={id}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -163,8 +163,8 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'iaw-focus h-7 rounded px-3 text-xs font-medium transition-colors',
-            value === o.value ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg',
+            'iaw-focus iaw-label h-7 rounded-full px-3.5 transition-colors',
+            value === o.value ? 'bg-fg text-bg' : 'text-muted hover:text-fg',
           )}
         >
           {o.label}

@@ -238,7 +238,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
         />
       )}
       {picking && (
-        <div className="fixed left-1/2 top-4 z-[2147483647] -translate-x-1/2 animate-in rounded-full bg-fg px-3 py-1.5 text-xs font-medium text-bg shadow-pop">
+        <div className="fixed left-1/2 top-4 z-[2147483647] -translate-x-1/2 animate-in iaw-label rounded-full bg-fg px-4 py-2 text-bg shadow-pop">
           Click an element to target it · <span className="opacity-70">Esc to cancel</span>
         </div>
       )}

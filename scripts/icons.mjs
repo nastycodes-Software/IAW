@@ -1,5 +1,5 @@
-// Renders the IAW icon (rounded square, indigo→violet gradient, white cursor
-// glyph with a spark) into PNG buffers without any image dependency.
+// Renders the IAW icon (ink tile, paper cursor, signal-orange spark – the
+// nasty.codes palette) into PNG buffers without any image dependency.
 import { deflateSync } from 'node:zlib';
 
 const crcTable = new Uint32Array(256).map((_, n) => {
@@ -39,34 +39,42 @@ function encodePng(size, rgba) {
   ]);
 }
 
-// Signed-distance helpers in unit space [0,1].
+// Geometry in a 100-unit box. Keep in sync with IawMark in src/ui/icons.tsx.
+export const MARK = {
+  radius: 22,
+  cursor: [[30.4, 24.8], [30.4, 68], [43.2, 55.8], [52.2, 74.4], [59.8, 71.2], [51.2, 53], [68.8, 53]],
+  spark: [[72, 14], [75.6, 26.4], [88, 30], [75.6, 33.6], [72, 46], [68.4, 33.6], [56, 30], [68.4, 26.4]],
+};
+const INK = [20, 19, 15], PAPER = [244, 242, 236], SIGNAL = [255, 74, 28];
+
 const sdRoundRect = (x, y, r) => {
-  const qx = Math.abs(x - 0.5) - (0.5 - r);
-  const qy = Math.abs(y - 0.5) - (0.5 - r);
+  const qx = Math.abs(x - 50) - (50 - r);
+  const qy = Math.abs(y - 50) - (50 - r);
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 };
-const inTriangle = (px, py, a, b, c) => {
-  const s = (p1, p2, p3) => (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1]);
-  const d1 = s([px, py], a, b), d2 = s([px, py], b, c), d3 = s([px, py], c, a);
-  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+const inPolygon = (x, y, pts) => {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 function shade(x, y) {
-  if (sdRoundRect(x, y, 0.22) > 0) return null;
-  const t = (x + y) / 2;
-  let r = 79 + (139 - 79) * t, g = 70 + (92 - 70) * t, b = 229 + (246 - 229) * t;
-  // Cursor arrow
-  const cursor = inTriangle(x, y, [0.27, 0.22], [0.27, 0.74], [0.66, 0.56]);
-  // Spark (four-point star) top-right
-  const sx = x - 0.7, sy = y - 0.3;
-  const spark = Math.abs(sx) * Math.abs(sy) < 0.0009 && Math.abs(sx) + Math.abs(sy) < 0.15;
-  if (cursor || spark) { r = 255; g = 255; b = 255; }
-  return [r, g, b];
+  const u = x * 100, v = y * 100;
+  const d = sdRoundRect(u, v, MARK.radius);
+  if (d > 0) return null;
+  if (inPolygon(u, v, MARK.spark)) return SIGNAL;
+  if (inPolygon(u, v, MARK.cursor)) return PAPER;
+  // A faint paper hairline keeps the ink tile visible on dark toolbars.
+  return d > -2.5 ? mix(INK, PAPER, 0.16) : INK;
 }
 
 export function renderIcons(sizes) {
   return sizes.map((size) => {
-    const ss = 4; // supersampling
+    const ss = 8; // supersampling
     const buf = Buffer.alloc(size * size * 4);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {

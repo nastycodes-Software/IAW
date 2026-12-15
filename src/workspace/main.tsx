@@ -7,7 +7,7 @@ import { formatHotkey, type Settings } from '../shared/settings';
 import { updateSettings } from '../platform/settingsStore';
 import { Badge, Button, IconButton, Kbd, Select, cx } from '../ui/components';
 import { useSessionClient } from '../ui/hooks';
-import { IconArrowUp, IconBack, IconGlobe, IconHistory, IconPlus, IconSettings, IconSpark, IconTrash } from '../ui/icons';
+import { IconArrowUp, IconBack, IconGlobe, IconHistory, IconPlus, IconSettings, IconSpark, IconTrash, IawMark } from '../ui/icons';
 import { PageRoot } from '../ui/page';
 import { ConfirmationCard, PlanView, STATUS_LABEL, StatusBar, Timeline } from '../ui/timeline';
 
@@ -117,10 +117,10 @@ function EmptyState({ settings, tab, onPrompt }: { settings: Settings; tab: chro
   const scriptable = !!tab?.url && /^https?:/.test(tab.url);
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent/10 text-accent">
-        <IconSpark size={24} />
-      </div>
-      <h1 className="text-lg font-semibold text-fg">What should IAW do?</h1>
+      <IawMark size={48} className="mb-5" />
+      <h1 className="iaw-heading text-2xl text-fg">
+        What should IAW <span className="font-serif font-normal italic text-accent">do?</span>
+      </h1>
       <p className="mt-1 max-w-[300px] text-sm text-muted">
         Describe a task for {scriptable ? <span className="font-medium text-fg">{host(tab!.url!)}</span> : 'the current tab'}. IAW reads the page, acts, and checks the result.
       </p>
@@ -202,7 +202,7 @@ function Workspace({ settings }: { settings: Settings }) {
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <IconSpark size={16} className="shrink-0 text-accent" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{session && !showHistory ? session.title : 'IAW'}</div>
+          <div className="iaw-heading truncate text-md">{session && !showHistory ? session.title : 'IAW'}</div>
           {tab?.url && !showHistory && (
             <div className="flex items-center gap-1 truncate text-2xs text-subtle">
               <IconGlobe size={10} />

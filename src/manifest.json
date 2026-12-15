@@ -12,6 +12,7 @@
   "options_page": "options/index.html",
   "permissions": ["storage", "sidePanel", "scripting", "tabs", "activeTab", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [{ "resources": ["fonts/*.woff2"], "matches": ["http://*/*", "https://*/*"] }],
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }
   ],

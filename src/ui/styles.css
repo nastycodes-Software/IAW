@@ -2,46 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens. Values are RGB triplets so Tailwind can apply alpha. */
+/*
+ * Design tokens, taken from nasty.codes: warm paper, ink, one signal orange.
+ * Values are RGB triplets so Tailwind can apply alpha. Hairlines (line,
+ * line-strong) are the foreground at a fixed opacity.
+ */
 .iaw-root {
-  --iaw-bg: 250 250 251;
-  --iaw-surface: 255 255 255;
-  --iaw-surface-2: 244 244 246;
-  --iaw-surface-3: 233 233 237;
-  --iaw-line: 226 226 231;
-  --iaw-fg: 24 24 27;
-  --iaw-muted: 82 82 91;
-  --iaw-subtle: 135 135 146;
-  --iaw-accent: 79 70 229;
-  --iaw-accent-fg: 255 255 255;
-  --iaw-danger: 220 38 38;
-  --iaw-warn: 202 138 4;
-  --iaw-success: 22 163 74;
-  --iaw-info: 37 99 235;
+  --iaw-bg: 235 232 223;
+  --iaw-surface: 244 242 236;
+  --iaw-surface-2: 230 226 216;
+  --iaw-surface-3: 221 216 204;
+  --iaw-fg: 20 19 15;
+  --iaw-muted: 101 99 95;
+  --iaw-subtle: 132 130 124;
+  --iaw-line-alpha: 0.12;
+  --iaw-line-strong-alpha: 0.34;
+  --iaw-shadow: 20 19 15;
+  --iaw-accent: 255 74 28;
+  --iaw-accent-fg: 255 247 242;
+  --iaw-danger: 200 50 31;
+  --iaw-warn: 182 101 26;
+  --iaw-success: 31 122 77;
+  --iaw-info: 46 98 163;
   color-scheme: light;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'IAW Sans', 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
   font-size: 14px;
   line-height: 21px;
   color: rgb(var(--iaw-fg));
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: 'cv11', 'ss01';
+  text-rendering: optimizeLegibility;
 }
 .iaw-root[data-theme='dark'] {
-  --iaw-bg: 13 13 16;
-  --iaw-surface: 22 22 27;
-  --iaw-surface-2: 30 30 37;
-  --iaw-surface-3: 41 41 50;
-  --iaw-line: 47 47 57;
-  --iaw-fg: 237 237 242;
-  --iaw-muted: 168 168 180;
-  --iaw-subtle: 116 116 130;
-  --iaw-accent-fg: 255 255 255;
-  --iaw-danger: 248 113 113;
-  --iaw-warn: 250 204 21;
-  --iaw-success: 74 222 128;
-  --iaw-info: 96 165 250;
+  --iaw-bg: 12 12 11;
+  --iaw-surface: 20 20 18;
+  --iaw-surface-2: 28 28 25;
+  --iaw-surface-3: 40 39 35;
+  --iaw-fg: 237 233 223;
+  --iaw-muted: 156 153 147;
+  --iaw-subtle: 115 113 107;
+  --iaw-line-alpha: 0.12;
+  --iaw-line-strong-alpha: 0.36;
+  --iaw-shadow: 0 0 0;
+  --iaw-accent-fg: 255 247 242;
+  --iaw-danger: 236 98 76;
+  --iaw-warn: 226 146 66;
+  --iaw-success: 86 178 128;
+  --iaw-info: 122 162 222;
   color-scheme: dark;
 }
+.iaw-root[data-accent='signal'] { --iaw-accent: 255 74 28; }
+.iaw-root[data-theme='dark'][data-accent='signal'] { --iaw-accent: 255 106 61; }
 .iaw-root[data-accent='indigo'] { --iaw-accent: 99 102 241; }
 .iaw-root[data-accent='violet'] { --iaw-accent: 139 92 246; }
 .iaw-root[data-accent='sky'] { --iaw-accent: 14 165 233; }
@@ -59,8 +69,11 @@
 
 @layer components {
   .iaw-focus { @apply outline-none focus-visible:shadow-ring; }
-  .iaw-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--iaw-line)) transparent; }
-  .iaw-glass { background: rgb(var(--iaw-surface) / 0.92); backdrop-filter: blur(18px) saturate(1.4); }
+  /* The nasty.codes label: mono, uppercase, widely tracked. */
+  .iaw-label { @apply font-mono text-2xs font-medium uppercase tracking-label; }
+  .iaw-heading { @apply font-display font-medium tracking-tight; }
+  .iaw-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--iaw-fg) / 0.2) transparent; }
+  .iaw-glass { background: rgb(var(--iaw-surface) / 0.97); backdrop-filter: blur(18px) saturate(1.2); }
   .iaw-shimmer {
     background: linear-gradient(90deg, rgb(var(--iaw-muted)) 0%, rgb(var(--iaw-fg)) 50%, rgb(var(--iaw-muted)) 100%);
     background-size: 200% 100%;
@@ -75,11 +88,12 @@
   .iaw-prose ul { list-style: disc; }
   .iaw-prose ol { list-style: decimal; }
   .iaw-prose li { margin: 2px 0; }
-  .iaw-prose code { @apply rounded-sm bg-surface-3 px-1 py-px font-mono text-xs; }
-  .iaw-prose pre { @apply my-2 overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-xs iaw-scroll; }
+  .iaw-prose code { @apply rounded-sm bg-surface-2 px-1 py-px font-mono text-xs; }
+  .iaw-prose pre { @apply my-2 overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-xs iaw-scroll; }
   .iaw-prose pre code { background: none; padding: 0; }
-  .iaw-prose a { @apply text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent; }
-  .iaw-prose h1, .iaw-prose h2, .iaw-prose h3 { @apply mb-1 mt-3 font-semibold first:mt-0; }
+  .iaw-prose a { @apply text-fg underline decoration-accent/60 underline-offset-[3px] hover:text-accent hover:decoration-accent; }
+  .iaw-prose h1, .iaw-prose h2, .iaw-prose h3 { @apply mb-1 mt-3 font-display font-medium tracking-tight first:mt-0; }
+  .iaw-prose strong { @apply font-semibold; }
   .iaw-prose blockquote { @apply my-2 border-l-2 border-line pl-3 text-muted; }
   .iaw-prose table { @apply my-2 w-full border-collapse text-xs; }
   .iaw-prose th, .iaw-prose td { @apply border border-line px-2 py-1 text-left; }

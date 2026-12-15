@@ -12,7 +12,7 @@ import {
 } from '../shared/settings';
 import { updateSettings } from '../platform/settingsStore';
 import { Button, Card, Input, Kbd, Row, Segmented, Select, Switch, Textarea, cx } from '../ui/components';
-import { IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IconSpark } from '../ui/icons';
+import { IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IawMark } from '../ui/icons';
 import { PageRoot } from '../ui/page';
 import { ProvidersSection } from './Providers';
 
@@ -31,7 +31,7 @@ const save = (fn: (s: Settings) => void) => void updateSettings(fn);
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <section className="animate-in">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+      <h2 className="iaw-heading text-2xl">{title}</h2>
       {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       <div className="mt-6 space-y-6">{children}</div>
     </section>
@@ -41,7 +41,7 @@ function Section({ title, description, children }: { title: string; description?
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <Card className="px-5 py-1">
-      {title && <div className="pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-subtle">{title}</div>}
+      {title && <div className="iaw-label pb-1 pt-4 text-subtle">{title}</div>}
       <div className="divide-y divide-line">{children}</div>
     </Card>
   );
@@ -236,6 +236,7 @@ function PrivacySection({ s }: { s: Settings }) {
 }
 
 const ACCENTS: { id: Accent; rgb: string }[] = [
+  { id: 'signal', rgb: '255 74 28' },
   { id: 'indigo', rgb: '99 102 241' },
   { id: 'violet', rgb: '139 92 246' },
   { id: 'sky', rgb: '14 165 233' },
@@ -270,7 +271,7 @@ function AppearanceSection({ s }: { s: Settings }) {
                 aria-checked={s.appearance.accent === a.id}
                 aria-label={a.id}
                 onClick={() => save((d) => void (d.appearance.accent = a.id))}
-                className={cx('iaw-focus h-6 w-6 rounded-full transition-transform hover:scale-110', s.appearance.accent === a.id && 'ring-2 ring-fg ring-offset-2 ring-offset-bg')}
+                className={cx('iaw-focus h-6 w-6 rounded-full transition-transform hover:scale-110', s.appearance.accent === a.id && 'ring-1 ring-fg ring-offset-2 ring-offset-bg')}
                 style={{ background: `rgb(${a.rgb})` }}
               />
             ))}
@@ -355,12 +356,10 @@ function Options({ settings }: { settings: Settings }) {
     <div className="mx-auto flex min-h-screen max-w-5xl gap-10 px-6 py-10 text-fg">
       <nav className="sticky top-10 h-fit w-52 shrink-0" aria-label="Settings sections">
         <div className="mb-6 flex items-center gap-2 px-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg">
-            <IconSpark size={17} />
-          </div>
+          <IawMark size={32} className="shrink-0" />
           <div>
-            <div className="text-sm font-semibold leading-4">IAW</div>
-            <div className="text-2xs text-subtle">Interactive AI Worker</div>
+            <div className="iaw-heading text-md leading-4">IAW</div>
+            <div className="iaw-label mt-1 text-subtle">Interactive AI Worker</div>
           </div>
         </div>
         <ul className="space-y-0.5">

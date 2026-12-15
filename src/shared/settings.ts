@@ -35,7 +35,7 @@ export interface Hotkey {
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-export type Accent = 'indigo' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose';
+export type Accent = 'signal' | 'indigo' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose';
 
 export interface Settings {
   version: 1;
@@ -113,7 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
     redactFormValues: false,
     disabledSites: [],
   },
-  appearance: { theme: 'system', reducedMotion: 'system', accent: 'indigo' },
+  appearance: { theme: 'system', reducedMotion: 'system', accent: 'signal' },
   history: { enabled: true, retentionDays: 30, maxSessions: 200 },
   logging: { level: 'warn' },
 };
@@ -216,7 +216,7 @@ export function normalizeSettings(raw: unknown): Settings {
     appearance: {
       theme: pick(appearance.theme, oneOf<ThemePreference>('system', 'light', 'dark'), d.appearance.theme),
       reducedMotion: pick(appearance.reducedMotion, oneOf<'system' | 'on' | 'off'>('system', 'on', 'off'), d.appearance.reducedMotion),
-      accent: pick(appearance.accent, oneOf<Accent>('indigo', 'violet', 'sky', 'emerald', 'amber', 'rose'), d.appearance.accent),
+      accent: pick(appearance.accent, oneOf<Accent>('signal', 'indigo', 'violet', 'sky', 'emerald', 'amber', 'rose'), d.appearance.accent),
     },
     history: {
       enabled: pick(history.enabled, isBool, d.history.enabled),

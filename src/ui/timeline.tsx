@@ -229,7 +229,7 @@ export function PlanView({ plan }: { plan: PlanStep[] }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2/50 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-subtle">Plan</span>
+        <span className="iaw-label text-subtle">Plan</span>
         <span className="text-xs text-subtle">
           {done}/{plan.length}
         </span>

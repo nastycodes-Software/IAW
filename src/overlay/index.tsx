@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { OpenRequest } from '../content/bridge';
 import { IAW_ROOT_ATTR } from '../content/dom/semantics';
+import { loadFonts } from '../ui/fonts';
 import css from '../ui/styles.css?inline';
 import { Overlay } from './Overlay';
 
@@ -18,6 +19,7 @@ import { Overlay } from './Overlay';
     return;
   }
 
+  loadFonts();
   const host = document.createElement('iaw-overlay');
   host.setAttribute(IAW_ROOT_ATTR, 'overlay');
   host.style.cssText = 'all: initial; position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 2147483647;';

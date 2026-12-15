@@ -4,7 +4,7 @@ const out = process.env.SHOTS_DIR ?? '';
 test.skip(!out, 'set SHOTS_DIR to capture UI screenshots');
 for (const theme of ['light', 'dark'] as const) {
   test(`screens ${theme}`, async ({ context, sw, server, extensionId }) => {
-    await configure(sw, server, { appearance: { theme, accent: 'indigo', reducedMotion: 'system' } });
+    await configure(sw, server, { appearance: { theme, accent: 'signal', reducedMotion: 'system' } });
     const page = await context.newPage();
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${server.url}/form.html`);

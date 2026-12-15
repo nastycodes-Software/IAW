@@ -20,7 +20,7 @@ describe('settings', () => {
     expect(s.agent.autonomy).toBe('confirm_consequential');
     expect(s.agent.confirm.send).toBe(false);
     expect(s.agent.confirm.purchase).toBe(true); // locked category
-    expect(s.appearance).toMatchObject({ theme: 'dark', accent: 'indigo' });
+    expect(s.appearance).toMatchObject({ theme: 'dark', accent: 'signal' });
     expect(s.providers).toHaveLength(1);
     expect(s.providers[0]!.overrides).toEqual({ streaming: 'off', toolCalling: 'auto', vision: 'auto' });
     expect(s.activeProviderId).toBe('a');

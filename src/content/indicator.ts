@@ -20,8 +20,8 @@ const CSS = `
 .dot { position: fixed; left: 0; top: 0; width: 18px; height: 18px; opacity: 0;
   transition: transform 320ms cubic-bezier(.22,1,.36,1), opacity 180ms ease; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .35)); }
 .dot.on { opacity: 1; }
-.label { position: fixed; left: 0; top: 0; max-width: 320px; padding: 3px 8px; border-radius: 6px; opacity: 0;
-  font: 500 11.5px/16px Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #fff; background: rgb(var(--a));
+.label { position: fixed; left: 0; top: 0; max-width: 320px; padding: 3px 10px; border-radius: 9999px; opacity: 0;
+  font: 500 10.5px/16px "IAW Mono", "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: #fff7f2; background: rgb(var(--a));
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform 320ms cubic-bezier(.22,1,.36,1), opacity 180ms ease; }
 .label.on { opacity: 1; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 2px rgb(var(--a)), 0 0 0 0 rgb(var(--a) / .5); } 100% { box-shadow: 0 0 0 2px rgb(var(--a)), 0 0 0 14px rgb(var(--a) / 0); } }
@@ -29,6 +29,7 @@ const CSS = `
 `;
 
 export const ACCENTS: Record<string, string> = {
+  signal: '255 74 28',
   indigo: '99 102 241',
   violet: '139 92 246',
   sky: '14 165 233',
@@ -47,14 +48,14 @@ export class AgentIndicator {
   private hideTimer: number | undefined;
   enabled = true;
   reducedMotion = false;
-  accent = ACCENTS.indigo!;
+  accent = ACCENTS.signal!;
 
   private ensure() {
     if (this.host?.isConnected) return;
     this.host = document.createElement('iaw-indicator');
     this.host.setAttribute(IAW_ROOT_ATTR, 'indicator');
     const root = this.host.attachShadow({ mode: 'closed' });
-    root.innerHTML = `<style>${CSS}</style><div class="layer"><div class="glow"></div><div class="ring"></div><svg class="dot" viewBox="0 0 18 18"><path d="M2 1.5 L2 15 L6 11.2 L8.8 17 L11.2 16 L8.5 10.3 L14 10.3 Z" fill="white" stroke="rgb(var(--a))" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="label"></div></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="layer"><div class="glow"></div><div class="ring"></div><svg class="dot" viewBox="0 0 18 18"><path d="M2 1.5 L2 15 L6 11.2 L8.8 17 L11.2 16 L8.5 10.3 L14 10.3 Z" fill="#fff7f2" stroke="rgb(var(--a))" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="label"></div></div>`;
     this.layer = root.querySelector('.layer')!;
     this.glow = root.querySelector('.glow')!;
     this.ring = root.querySelector('.ring')!;

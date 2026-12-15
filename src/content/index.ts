@@ -27,7 +27,7 @@ import { handleToolRequest } from './tools';
   const applySettings = (s: Settings) => {
     settings = s;
     indicator.enabled = s.cursor.showAgentCursor;
-    indicator.accent = ACCENTS[s.appearance.accent] ?? ACCENTS.indigo!;
+    indicator.accent = ACCENTS[s.appearance.accent] ?? ACCENTS.signal!;
     indicator.reducedMotion = s.appearance.reducedMotion === 'on' || (s.appearance.reducedMotion === 'system' && reducedMotionQuery.matches);
     for (const l of listeners) l(s);
   };
