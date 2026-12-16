@@ -43,10 +43,14 @@ Tool definitions live in `src/agent/toolDefs.ts`. Each one has a human-readable 
 
 `prepareMessages` (`src/agent/context.ts`) runs before every model call:
 
-- Only the latest two page observations are kept in full. Older ones are replaced with a short note.
+- Only the latest two page observations are kept in full. Older ones are replaced with a short note. With providers that cache prompts, this happens in batches of four, so the history stays identical for several steps ([ADR 0012](../adr/0012-cache-friendly-context-and-token-budgets.md)).
 - Above a budget of about 150k characters, the oldest tool outputs are shrunk.
 - `repairToolResults` ensures every tool call has a matching result, as providers require, even after a cancel or a crash.
 - Images are kept only for the most recent screenshot.
+
+**Prompt caching.** With Anthropic, IAW marks the system prompt and the second-to-last message as cache breakpoints. The newest message, which carries the task reminder, stays outside the cache. With the official OpenAI API, IAW sends a `prompt_cache_key` derived from the session's random nonce. Cache reads are reported as part of the usage.
+
+**Token budgets.** Before each model call, the runtime checks the provider's *token budget per task* (tokens of the current run) and its *daily token budget* (`src/platform/usage.ts`). When one is used up, the run stops with a message and can be retried.
 
 ## Untrusted content
 

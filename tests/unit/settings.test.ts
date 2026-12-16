@@ -26,6 +26,14 @@ describe('settings', () => {
     expect(s.activeProviderId).toBe('a');
   });
 
+  it('keeps token budgets only when positive and clamps them', () => {
+    const p = (params: Record<string, unknown>) => normalizeSettings({ providers: [{ id: 'a', kind: 'openai', params }] }).providers[0]!.params;
+    expect(p({ taskTokenBudget: 50_000, dailyTokenBudget: 2_000_000 })).toMatchObject({ taskTokenBudget: 50_000, dailyTokenBudget: 2_000_000 });
+    expect(p({ taskTokenBudget: 10 }).taskTokenBudget).toBe(1000);
+    expect(p({ taskTokenBudget: 0, dailyTokenBudget: -5 })).toMatchObject({ taskTokenBudget: undefined, dailyTokenBudget: undefined });
+    expect(p({ dailyTokenBudget: '1000' }).dailyTokenBudget).toBeUndefined();
+  });
+
   it('refuses hotkeys without a modifier', () => {
     expect(normalizeSettings({ shortcuts: { invoke: { key: 'a' } } }).shortcuts.invoke).toEqual(DEFAULT_SETTINGS.shortcuts.invoke);
   });
@@ -51,8 +59,8 @@ describe('session reducer', () => {
     s = applySessionEvent(s, { type: 'item', item: { id: 'a', kind: 'assistant', at: 0, text: 'Hello', streaming: false } });
     expect(s.timeline).toEqual([{ id: 'a', kind: 'assistant', at: 0, text: 'Hello', streaming: false }]);
     s = applySessionEvent(s, { type: 'usage', inputTokens: 5, outputTokens: 1 });
-    s = applySessionEvent(s, { type: 'usage', inputTokens: 5, outputTokens: 1 });
-    expect(s.usage).toEqual({ inputTokens: 10, outputTokens: 2 });
+    s = applySessionEvent(s, { type: 'usage', inputTokens: 5, outputTokens: 1, cachedTokens: 4 });
+    expect(s.usage).toEqual({ inputTokens: 10, outputTokens: 2, cachedTokens: 4 });
   });
 });
 

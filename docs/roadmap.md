@@ -47,6 +47,8 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 | Ollama (`qwen3:8b`, native tools) | ✅ | `live-ollama.spec.ts`: page Q&A and a five-step form task with approval, run on 2026-12-15 |
 | OpenAI-compatible (streaming, native tools) | ✅ | Mock server in `agent.spec.ts` |
 | Local endpoints with strict CORS | ✅ | `agent.spec.ts` (Origin stripping, with a negative control) |
+| Prompt caching (Anthropic breakpoints, OpenAI cache key, cache-stable context) | 🟡 | Wire format and stable prefix unit-tested (`providers.test.ts`, `agent.test.ts`); not measured against the live APIs |
+| Token budgets per task and per day, per provider | ✅ | `agent.spec.ts`, `agent.test.ts`, `usage.test.ts` |
 | Prompted tools and automatic fallback | ✅ | `providers.test.ts` (unit); 🟡 not tried with a live model |
 | Anthropic | 🟡 | Wire format unit-tested; no live API key was available |
 | OpenAI | 🟡 | Wire format unit-tested; no live API key was available |
@@ -64,7 +66,6 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | Prompt caching and per-provider token budgets | Cost and latency on long tasks |
-| 2 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
-| 3 | Export and import of settings (without keys) and transcripts | Backup and sharing |
-| 4 | UI localisation (starting with German) | Risk keywords already cover English and German |
+| 1 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
+| 2 | Export and import of settings (without keys) and transcripts | Backup and sharing |
+| 3 | UI localisation (starting with German) | Risk keywords already cover English and German |

@@ -167,6 +167,43 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     expect(apply).toContain('This ran inside an iframe');
   });
 
+  test('token budgets: a used-up daily budget stops the task before any model call, a task budget stops a run', async ({ context, sw, server, extensionId }) => {
+    const today = new Date();
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await configure(sw, server);
+    await sw.evaluate(async (day) => {
+      const { settings } = (await chrome.storage.local.get('settings')) as { settings: { providers: { params: Record<string, number> }[] } };
+      settings.providers[0]!.params = { dailyTokenBudget: 5000 };
+      await chrome.storage.local.set({ settings, 'iaw.usage': { mock: { day, tokens: 5000 } } });
+    }, day);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const ws = await openWorkspace(page, extensionId, await tabIdOf(sw, page));
+    const before = server.requests.length;
+    await ws.getByLabel('Instruction').fill('Open the second page');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText(/Mock has used 5,000 of its 5,000 tokens for today/).first()).toBeVisible({ timeout: 15_000 });
+    expect(server.requests.length).toBe(before);
+
+    // Per-task budget: the signup task needs far more than 1,000 tokens.
+    await sw.evaluate(async () => {
+      const { settings } = (await chrome.storage.local.get('settings')) as { settings: { providers: { params: Record<string, number> }[] } };
+      settings.providers[0]!.params = { taskTokenBudget: 1000 };
+      await chrome.storage.local.set({ settings, 'iaw.usage': {} });
+    });
+    const form = await context.newPage();
+    await form.goto(`${server.url}/form.html`);
+    const ws2 = await openWorkspace(form, extensionId, await tabIdOf(sw, form));
+    await ws2.getByLabel('Instruction').fill('Fill the signup form');
+    await ws2.getByLabel('Instruction').press('Enter');
+    await expect(ws2.getByText(/Stopped after [\d,]+ tokens \(token budget per task: 1,000\)/).first()).toBeVisible({ timeout: 20_000 });
+    const used = Number(/Stopped after ([\d,]+) tokens/.exec((await ws2.getByText(/Stopped after/).first().textContent()) ?? '')![1]!.replace(/,/g, ''));
+    expect(used).toBeGreaterThanOrEqual(1000);
+    // Nothing was submitted, and the day's usage was recorded for the daily budget.
+    expect(await form.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toBeUndefined();
+    expect(await sw.evaluate(async () => ((await chrome.storage.local.get('iaw.usage'))['iaw.usage'] as Record<string, { tokens: number }>).mock?.tokens)).toBe(used);
+  });
+
   test('missing provider produces an actionable error, not a crash', async ({ context, sw, server, extensionId }) => {
     await sw.evaluate(() => chrome.storage.local.set({ settings: { providers: [] } }));
     const page = await context.newPage();

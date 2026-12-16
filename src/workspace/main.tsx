@@ -260,7 +260,8 @@ function Workspace({ settings }: { settings: Settings }) {
                 <StatusBar session={session} onControl={(action) => client.send({ type: 'control', sessionId: session.id, action })} />
                 {session.usage.inputTokens + session.usage.outputTokens > 0 && (
                   <div className="mt-0.5 text-2xs tabular-nums text-subtle">
-                    {session.providerName} · {session.model} · {session.usage.inputTokens.toLocaleString()} in / {session.usage.outputTokens.toLocaleString()} out tokens
+                    {session.providerName} · {session.model} · {session.usage.inputTokens.toLocaleString()} in
+                    {session.usage.cachedTokens ? ` (${session.usage.cachedTokens.toLocaleString()} cached)` : ''} / {session.usage.outputTokens.toLocaleString()} out tokens
                   </div>
                 )}
               </div>

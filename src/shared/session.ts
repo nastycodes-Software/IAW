@@ -79,7 +79,8 @@ export interface SessionState extends SessionSummary {
   pendingConfirmation: ConfirmationRequest | null;
   error?: string;
   steps: number;
-  usage: { inputTokens: number; outputTokens: number };
+  /** cachedTokens: input tokens served from the provider's prompt cache (absent in older sessions). */
+  usage: { inputTokens: number; outputTokens: number; cachedTokens?: number };
 }
 
 export type SessionEvent =
@@ -89,7 +90,7 @@ export type SessionEvent =
   | { type: 'plan'; plan: PlanStep[] }
   | { type: 'confirmation'; request: ConfirmationRequest | null }
   | { type: 'step'; steps: number }
-  | { type: 'usage'; inputTokens: number; outputTokens: number }
+  | { type: 'usage'; inputTokens: number; outputTokens: number; cachedTokens?: number }
   | { type: 'meta'; patch: Partial<Pick<SessionSummary, 'title' | 'url' | 'tabId' | 'providerName' | 'model'>> };
 
 export function createSessionState(init: Omit<SessionSummary, 'status' | 'updatedAt'>): SessionState {
@@ -117,7 +118,10 @@ export function applySessionEvent(s: SessionState, e: SessionEvent, now = Date.n
     case 'step':
       return { ...s, steps: e.steps };
     case 'usage':
-      return { ...s, usage: { inputTokens: s.usage.inputTokens + e.inputTokens, outputTokens: s.usage.outputTokens + e.outputTokens } };
+      return {
+        ...s,
+        usage: { inputTokens: s.usage.inputTokens + e.inputTokens, outputTokens: s.usage.outputTokens + e.outputTokens, cachedTokens: (s.usage.cachedTokens ?? 0) + (e.cachedTokens ?? 0) },
+      };
     case 'meta':
       return { ...s, ...e.patch, updatedAt: now };
   }

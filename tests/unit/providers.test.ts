@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnthropicClient, toAnthropicMessages } from '../../src/providers/anthropic';
+import { AnthropicClient, anthropicUsage, markCacheBreakpoint, toAnthropicMessages } from '../../src/providers/anthropic';
 import { OllamaClient } from '../../src/providers/ollama';
 import { OpenAIClient, toOpenAIMessages } from '../../src/providers/openai';
 import { parseToolCalls, withPromptedTools } from '../../src/providers/promptedTools';
@@ -51,6 +51,21 @@ describe('OpenAI adapter', () => {
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer sk-test');
     expect(calls[0]!.body.max_completion_tokens).toBe(100);
     expect(calls[0]!.body.tools).toHaveLength(1);
+  });
+
+  it('sends a prompt cache key to OpenAI and reports cached tokens', async () => {
+    const { fetch, calls } = mockFetch([
+      () => streamResponse(sse([{ choices: [{ delta: { content: 'hi' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 2000, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 1536 } } }], { done: true })),
+      () => streamResponse(sse([{ choices: [{ delta: { content: 'hi' }, finish_reason: 'stop' }] }], { done: true })),
+    ]);
+    const official = new OpenAIClient({ baseUrl: 'https://api.openai.com/v1', capabilities: caps, official: true, fetch });
+    const ev = await collect(official.stream({ model: 'm', messages: [{ role: 'user', content: 'x' }], promptCaching: true, cacheKey: 'iaw-abc' }));
+    expect(ev.at(-1)).toMatchObject({ usage: { inputTokens: 2000, outputTokens: 3, cacheReadTokens: 1536 } });
+    expect(calls[0]!.body.prompt_cache_key).toBe('iaw-abc');
+    // Other OpenAI-compatible servers may reject unknown fields.
+    const compatible = new OpenAIClient({ baseUrl: 'http://localhost:1234/v1', capabilities: caps, fetch });
+    await collect(compatible.stream({ model: 'm', messages: [{ role: 'user', content: 'x' }], promptCaching: true, cacheKey: 'iaw-abc' }));
+    expect(calls[1]!.body).not.toHaveProperty('prompt_cache_key');
   });
 
   it('maps tool results and images', () => {
@@ -116,6 +131,46 @@ describe('Anthropic adapter', () => {
     expect(headers['anthropic-dangerous-direct-browser-access']).toBe('true');
     expect(calls[0]!.body.system).toBe('S');
     expect(calls[0]!.body.max_tokens).toBe(4096);
+  });
+
+  it('caches the system prompt and the conversation up to the previous step', async () => {
+    const { fetch, calls } = mockFetch([
+      () =>
+        streamResponse(
+          sse(
+            [
+              { type: 'message_start', message: { usage: { input_tokens: 50, cache_read_input_tokens: 4000, cache_creation_input_tokens: 300 } } },
+              { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 9 } },
+            ],
+            { named: true },
+          ),
+        ),
+    ]);
+    const client = new AnthropicClient({ baseUrl: 'https://api.anthropic.com/v1', capabilities: caps, fetch });
+    const messages = [
+      { role: 'user' as const, content: 'go' },
+      { role: 'assistant' as const, content: '', toolCalls: [{ id: 'a', name: 'click', arguments: {} }] },
+      { role: 'tool' as const, toolCallId: 'a', name: 'click', content: 'done\n\n[IAW reminder]' },
+    ];
+    const ev = await collect(client.stream({ model: 'm', system: 'S', messages, tools, promptCaching: true }));
+    expect(ev.at(-1)).toEqual({ type: 'done', stopReason: 'end', usage: { inputTokens: 4350, outputTokens: 9, cacheReadTokens: 4000, cacheWriteTokens: 300 } });
+    const body = calls[0]!.body as { system: unknown; messages: { content: Record<string, unknown>[] }[] };
+    expect(body.system).toEqual([{ type: 'text', text: 'S', cache_control: { type: 'ephemeral' } }]);
+    // The breakpoint sits on the assistant turn; the newest tool results (with the reminder) stay outside.
+    expect(body.messages[1]!.content.at(-1)).toMatchObject({ type: 'tool_use', cache_control: { type: 'ephemeral' } });
+    expect(JSON.stringify(body.messages[2])).not.toContain('cache_control');
+    expect(JSON.stringify(body.messages[0])).not.toContain('cache_control');
+  });
+
+  it('sends no cache markers unless asked, and needs two messages for a breakpoint', async () => {
+    const one = [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'x' }] }];
+    expect(markCacheBreakpoint(one)).toBe(one);
+    expect(anthropicUsage({ input_tokens: 5 }, 2)).toEqual({ inputTokens: 5, outputTokens: 2 });
+    const { fetch, calls } = mockFetch([() => streamResponse(sse([{ type: 'message_stop' }], { named: true }))]);
+    const client = new AnthropicClient({ baseUrl: 'https://api.anthropic.com/v1', capabilities: caps, fetch });
+    await collect(client.stream({ model: 'm', system: 'S', messages: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }, { role: 'user', content: 'c' }] }));
+    expect(calls[0]!.body.system).toBe('S');
+    expect(JSON.stringify(calls[0]!.body.messages)).not.toContain('cache_control');
   });
 
   it('merges tool results into a single user turn', () => {

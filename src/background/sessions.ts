@@ -17,6 +17,7 @@ import {
 import { loadSettings } from '../platform/settingsStore';
 import { secrets } from '../platform/secrets';
 import { history, type StoredSession } from '../platform/history';
+import { dailyAllowance } from '../platform/usage';
 import { TabToolHost, ensureContentScript, type TaskTabsState } from './tabTools';
 
 const log = createLogger('sessions');
@@ -378,6 +379,7 @@ export class SessionManager {
       {
         client,
         tools: live.tools,
+        allowance: dailyAllowance(provider.id, provider.name, provider.params.dailyTokenBudget),
         config: {
           model: provider.defaultModel,
           temperature: provider.params.temperature,
@@ -388,6 +390,9 @@ export class SessionManager {
           policy: { autonomy: settings.agent.autonomy, confirm: settings.agent.confirm },
           customInstructions: settings.agent.customInstructions,
           allowScreenshots: settings.agent.allowScreenshots,
+          // Anthropic needs explicit breakpoints; OpenAI caches automatically but benefits from a stable prefix and key.
+          promptCaching: apiFormatOf(provider) === 'anthropic' || provider.kind === 'openai',
+          taskTokenBudget: provider.params.taskTokenBudget,
         },
         emit: (e) => this.applyEvent(live, e),
         confirm: (request, signal) =>

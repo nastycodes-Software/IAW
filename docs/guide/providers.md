@@ -62,6 +62,19 @@ Start the local server in LM Studio (*Developer → Start server*). Then add an 
 
 Choose *Custom HTTP endpoint*. Set the base URL, the wire format and the chat path. Optional request headers are allowed, but headers that look like credentials are refused: use the API key field instead.
 
+## Costs: caching and token budgets
+
+**Prompt caching.** With Anthropic and OpenAI, IAW keeps the start of each request identical from step to step, so the provider can serve it from its prompt cache. That is cheaper and faster on long tasks. The workspace shows the cached share under the task, for example *12,400 in (9,800 cached) / 900 out tokens*. Nothing needs to be configured.
+
+**Token budgets.** Each provider has two optional limits in *Settings → AI providers*:
+
+| Setting | Effect |
+| --- | --- |
+| Token budget per task | One run (until it finishes, or until you retry) stops once it has used this many tokens |
+| Daily token budget | All tasks with this provider stop for the rest of the day once they have used this many tokens. The editor shows how much was used today. |
+
+Both count input plus output tokens, cached input included. IAW checks them before each model call, so the last call can go slightly over. A stopped task can be retried after you raise the limit.
+
 ## Local servers and CORS
 
 Requests from an extension carry an `Origin: chrome-extension://…` header, which many local servers reject. For providers on a loopback host (`localhost`, `127.0.0.1`, `[::1]`), IAW strips this header with a session-scoped `declarativeNetRequest` rule. The rule applies only to IAW's own requests. No `OLLAMA_ORIGINS` or CORS configuration is needed.

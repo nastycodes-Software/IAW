@@ -9,6 +9,7 @@ import type {
   StopReason,
   StreamEvent,
   ToolCall,
+  Usage,
 } from './types';
 import { ProviderError } from './types';
 
@@ -48,8 +49,13 @@ interface OAChoiceDelta {
 
 interface OAChunk {
   choices?: OAChoiceDelta[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } | null;
   error?: { message?: string };
+}
+
+function openAIUsage(u: OAChunk['usage']): Usage {
+  const cached = u?.prompt_tokens_details?.cached_tokens ?? 0;
+  return { inputTokens: u?.prompt_tokens, outputTokens: u?.completion_tokens, ...(cached ? { cacheReadTokens: cached } : {}) };
 }
 
 export function toOpenAIMessages(system: string | undefined, messages: ChatMessage[], vision: boolean): OAMessage[] {
@@ -145,6 +151,8 @@ export class OpenAIClient implements ModelClient {
     if (req.temperature !== undefined) body.temperature = req.temperature;
     if (req.maxTokens !== undefined) body[this.opts.official ? 'max_completion_tokens' : 'max_tokens'] = req.maxTokens;
     if (streaming && this.opts.official) body.stream_options = { include_usage: true };
+    // OpenAI caches long prompt prefixes automatically; the key keeps one conversation on the same cache.
+    if (this.opts.official && req.promptCaching && req.cacheKey) body.prompt_cache_key = req.cacheKey;
 
     const res = await request(this.fetchImpl, joinUrl(this.opts.baseUrl, this.opts.chatPath ?? 'chat/completions'), {
       method: 'POST',
@@ -168,7 +176,7 @@ export class OpenAIClient implements ModelClient {
       yield {
         type: 'done',
         stopReason: mapFinish(choice?.finish_reason, calls.length > 0),
-        usage: { inputTokens: json.usage?.prompt_tokens, outputTokens: json.usage?.completion_tokens },
+        usage: openAIUsage(json.usage),
       };
       return;
     }
@@ -208,7 +216,7 @@ export class OpenAIClient implements ModelClient {
     yield {
       type: 'done',
       stopReason: mapFinish(finish, calls.length > 0),
-      usage: usage ? { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens } : undefined,
+      usage: usage ? openAIUsage(usage) : undefined,
     };
   }
 

@@ -4,6 +4,7 @@ import type { CapabilityOverride, ProviderConfig, ProviderKind } from '../provid
 import { newId } from '../shared/ids';
 import type { Settings } from '../shared/settings';
 import { secrets } from '../platform/secrets';
+import { tokensToday } from '../platform/usage';
 import { updateSettings } from '../platform/settingsStore';
 import { Badge, Button, Card, Field, IconButton, Input, Segmented, Select, Textarea, cx } from '../ui/components';
 import { IconCheck, IconCpu, IconGlobe, IconLock, IconPlus, IconTrash, IconX } from '../ui/icons';
@@ -45,6 +46,10 @@ const SECRET_HEADER = /^(authorization|x-api-key|api-key|cookie)$/i;
 
 function ProviderEditor({ initial, isNew, onDone }: { initial: ProviderConfig; isNew: boolean; onDone: () => void }) {
   const [draft, setDraft] = useState(initial);
+  const [usedToday, setUsedToday] = useState(0);
+  useEffect(() => {
+    void tokensToday(initial.id).then(setUsedToday, () => undefined);
+  }, [initial.id]);
   const [apiKey, setApiKey] = useState('');
   const [headersText, setHeadersText] = useState(headersToText(initial.headers));
   const [models, setModels] = useState<string[]>([]);
@@ -236,6 +241,26 @@ function ProviderEditor({ initial, isNew, onDone }: { initial: ProviderConfig; i
             step={4096}
             value={draft.params.contextWindow ?? ''}
             onChange={(e) => set({ params: { ...draft.params, contextWindow: e.target.value === '' ? undefined : Number(e.target.value) } })}
+          />
+        </Field>
+        <Field label="Token budget per task" htmlFor="ptask" hint="Input + output tokens one task run may use (cached input included). IAW stops at the next model call once it is reached. Empty = no limit.">
+          <Input
+            id="ptask"
+            type="number"
+            min={1000}
+            step={10000}
+            value={draft.params.taskTokenBudget ?? ''}
+            onChange={(e) => set({ params: { ...draft.params, taskTokenBudget: e.target.value === '' ? undefined : Number(e.target.value) } })}
+          />
+        </Field>
+        <Field label="Daily token budget" htmlFor="pday" hint={`All tasks with this provider per day. Empty = no limit.${usedToday ? ` Used today: ${usedToday.toLocaleString()}.` : ''}`}>
+          <Input
+            id="pday"
+            type="number"
+            min={1000}
+            step={100000}
+            value={draft.params.dailyTokenBudget ?? ''}
+            onChange={(e) => set({ params: { ...draft.params, dailyTokenBudget: e.target.value === '' ? undefined : Number(e.target.value) } })}
           />
         </Field>
       </div>

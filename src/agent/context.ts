@@ -8,16 +8,23 @@ const textLength = (c: string | ContentPart[]) =>
 
 /**
  * Produces the message list sent to the model:
- * - keeps only the latest `keepObservations` page observations in full,
+ * - keeps only the latest `keepObservations` page observations in full
+ *   (with `staleBatch` > 1, older ones are omitted in batches, so the
+ *   conversation prefix stays identical for several steps and a provider's
+ *   prompt cache keeps hitting),
  * - keeps only the most recent image,
  * - shrinks old tool outputs when the conversation exceeds `budgetChars`,
  * - repairs tool calls that never received a result (interrupted runs).
  */
-export function prepareMessages(messages: ChatMessage[], opts: { keepObservations?: number; budgetChars?: number } = {}): ChatMessage[] {
+export function prepareMessages(messages: ChatMessage[], opts: { keepObservations?: number; budgetChars?: number; staleBatch?: number } = {}): ChatMessage[] {
   const keep = opts.keepObservations ?? 2;
   const budget = opts.budgetChars ?? 150_000;
+  const batch = Math.max(1, opts.staleBatch ?? 1);
   const out = repairToolResults(messages);
 
+  // Observations are numbered from the oldest; the oldest `stale` ones are omitted.
+  const total = out.filter((m) => m.role === 'tool' && OBSERVATION_TOOLS.has(m.name)).length;
+  const stale = Math.floor(Math.max(0, total - keep) / batch) * batch;
   let observations = 0;
   let imageSeen = false;
   for (let i = out.length - 1; i >= 0; i--) {
@@ -25,7 +32,7 @@ export function prepareMessages(messages: ChatMessage[], opts: { keepObservation
     if (m.role !== 'tool') continue;
     if (OBSERVATION_TOOLS.has(m.name)) {
       observations++;
-      if (observations > keep) {
+      if (total - observations < stale) {
         out[i] = { ...m, content: STALE_NOTE };
         continue;
       }
@@ -36,27 +43,27 @@ export function prepareMessages(messages: ChatMessage[], opts: { keepObservation
     }
   }
 
-  let total = out.reduce((n, m) => n + textLength(m.content), 0);
-  for (let i = 0; i < out.length - 4 && total > budget; i++) {
+  let size = out.reduce((n, m) => n + textLength(m.content), 0);
+  for (let i = 0; i < out.length - 4 && size > budget; i++) {
     const m = out[i]!;
     if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > 600) {
-      total -= m.content.length - 600;
+      size -= m.content.length - 600;
       out[i] = { ...m, content: shorten(m.content, 600, '[…truncated to save context]') };
     }
   }
   // Small context windows (local models): the recent results must fit too, or the
   // server cuts the conversation itself – usually the user's request goes first.
   const lastIdx = out.length - 1;
-  for (let i = Math.max(0, out.length - 4); i < lastIdx && total > budget; i++) {
+  for (let i = Math.max(0, out.length - 4); i < lastIdx && size > budget; i++) {
     const m = out[i]!;
     if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > 1500) {
-      total -= m.content.length - 1500;
+      size -= m.content.length - 1500;
       out[i] = { ...m, content: shorten(m.content, 1500, "[…truncated to fit the model's context]") };
     }
   }
   const last = out[lastIdx];
-  if (total > budget && last?.role === 'tool' && typeof last.content === 'string') {
-    const keep = Math.max(2000, last.content.length - (total - budget));
+  if (size > budget && last?.role === 'tool' && typeof last.content === 'string') {
+    const keep = Math.max(2000, last.content.length - (size - budget));
     if (keep < last.content.length) {
       out[lastIdx] = { ...last, content: shorten(last.content, keep, "[…truncated to fit the model's context – use find or read_text for the rest]") };
     }

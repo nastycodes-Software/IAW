@@ -25,6 +25,17 @@ export interface AgentConfig {
   policy: PolicyConfig;
   customInstructions?: string;
   allowScreenshots: boolean;
+  /** The provider caches prompt prefixes: keep the prefix stable and ask for caching. */
+  promptCaching?: boolean;
+  /** Tokens (input + output) one run may use; the run stops at the next model call once reached. */
+  taskTokenBudget?: number;
+}
+
+/** A shared token allowance across runs (e.g. a provider's daily budget). */
+export interface TokenAllowance {
+  /** A message explaining why no more model calls are allowed, or null. */
+  exhausted(): Promise<string | null>;
+  record(tokens: number): Promise<void>;
 }
 
 export interface AgentDeps {
@@ -34,6 +45,7 @@ export interface AgentDeps {
   emit: (event: SessionEvent) => void;
   /** Resolves true when the user approves. Must reject/resolve false on abort. */
   confirm: (request: ConfirmationRequest, signal: AbortSignal) => Promise<boolean>;
+  allowance?: TokenAllowance;
   nonce?: string;
   idGen?: () => string;
   now?: () => number;
@@ -46,6 +58,8 @@ export interface AgentSnapshot {
 }
 
 const MAX_DETAIL = 6000;
+/** With prompt caching, omit old page observations four at a time (see prepareMessages). */
+const CACHE_STALE_BATCH = 4;
 /** How often per run the agent is sent back to work when it stops with open plan steps. */
 const MAX_CONTINUATIONS = 3;
 /**
@@ -72,6 +86,8 @@ export class AgentRuntime {
   /** An action tool was proposed this turn (executed, confirmed or declined). */
   private triedAction = false;
   private refusalNudged = false;
+  /** Tokens used by model calls in the current run. */
+  private runTokens = 0;
 
   constructor(private readonly deps: AgentDeps, snapshot?: AgentSnapshot) {
     let n = 0;
@@ -158,6 +174,7 @@ export class AgentRuntime {
   private start(): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
+    this.runTokens = 0;
     this.setStatus('running');
     this.running = this.loop(abort.signal)
       .then(
@@ -202,6 +219,8 @@ export class AgentRuntime {
       if (this.now() - started > config.maxDurationMs) {
         return this.stopAtLimit(`Stopped after ${Math.round(config.maxDurationMs / 1000)} s (time limit). Retry to continue.`);
       }
+      const budgetStop = await this.budgetExhausted();
+      if (budgetStop) return this.stopAtLimit(budgetStop);
       this.deps.emit({ type: 'step', steps: step });
       const { text, calls } = await this.callModel(system, signal);
       // Do not trust every provider to honour the abort signal.
@@ -250,6 +269,14 @@ export class AgentRuntime {
     return true;
   }
 
+  private async budgetExhausted(): Promise<string | null> {
+    const budget = this.deps.config.taskTokenBudget;
+    if (budget && this.runTokens >= budget) {
+      return `Stopped after ${this.runTokens.toLocaleString('en')} tokens (token budget per task: ${budget.toLocaleString('en')}). Retry to continue, or raise the budget in IAW settings → Providers.`;
+    }
+    return (await this.deps.allowance?.exhausted()) ?? null;
+  }
+
   private stopAtLimit(message: string): 'limit' {
     this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'warn', text: message } });
     this.setStatus('failed', message);
@@ -265,11 +292,14 @@ export class AgentRuntime {
       for await (const ev of client.stream({
         model: config.model,
         system,
-        messages: prepareMessages(this.messages, { budgetChars: this.contextBudgetChars(system) }),
+        messages: prepareMessages(this.messages, { budgetChars: this.contextBudgetChars(system), staleBatch: config.promptCaching ? CACHE_STALE_BATCH : 1 }),
         tools: this.toolSpecs(),
         temperature: config.temperature,
         maxTokens: config.maxTokens,
         contextWindow: config.contextWindow,
+        promptCaching: config.promptCaching,
+        // The nonce is random per session: a stable key that reveals nothing.
+        cacheKey: config.promptCaching ? `iaw-${this.nonce}` : undefined,
         signal,
       })) {
         if (signal.aborted) break;
@@ -283,7 +313,10 @@ export class AgentRuntime {
         } else if (ev.type === 'tool_call') {
           calls.push({ ...ev.call, id: ev.call.id || this.id() });
         } else if (ev.usage) {
-          this.deps.emit({ type: 'usage', inputTokens: ev.usage.inputTokens ?? 0, outputTokens: ev.usage.outputTokens ?? 0 });
+          const tokens = (ev.usage.inputTokens ?? 0) + (ev.usage.outputTokens ?? 0);
+          this.runTokens += tokens;
+          this.deps.emit({ type: 'usage', inputTokens: ev.usage.inputTokens ?? 0, outputTokens: ev.usage.outputTokens ?? 0, cachedTokens: ev.usage.cacheReadTokens ?? 0 });
+          if (tokens) await this.deps.allowance?.record(tokens).catch(() => undefined);
         }
       }
     } finally {

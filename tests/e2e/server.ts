@@ -191,7 +191,8 @@ function brain(messages: OAMessage[]): Reply {
   return { text: `I am a mock model. You said: ${firstUser.slice(0, 80)}` };
 }
 
-function streamReply(res: ServerResponse, reply: Reply) {
+/** promptTokens: roughly what a real model would count (about 4 characters per token). */
+function streamReply(res: ServerResponse, reply: Reply, promptTokens: number) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' });
   const send = (obj: unknown) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
   if (reply.text) for (const part of reply.text.match(/.{1,8}/gs) ?? []) send({ choices: [{ delta: { content: part } }] });
@@ -200,7 +201,7 @@ function streamReply(res: ServerResponse, reply: Reply) {
     send({ choices: [{ delta: { tool_calls: [{ index: i, id: `call_${Date.now()}_${i}`, function: { name: c.name, arguments: args.slice(0, 5) } }] } }] });
     send({ choices: [{ delta: { tool_calls: [{ index: i, function: { arguments: args.slice(5) } }] } }] });
   });
-  send({ choices: [{ delta: {}, finish_reason: reply.calls?.length ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+  send({ choices: [{ delta: {}, finish_reason: reply.calls?.length ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: promptTokens, completion_tokens: 20 } });
   res.write('data: [DONE]\n\n');
   res.end();
 }
@@ -242,7 +243,7 @@ export async function startServer(): Promise<MockServer> {
         } catch (err) {
           reply = { text: `MOCK ERROR: ${(err as Error).message}` };
         }
-        return streamReply(res, reply);
+        return streamReply(res, reply, Math.ceil(JSON.stringify(parsed.messages).length / 4));
       }
       try {
         const file = readFileSync(resolve(fixtures, `.${url.pathname === '/' ? '/form.html' : url.pathname}`));

@@ -10,6 +10,7 @@ import type {
   StopReason,
   StreamEvent,
   ToolCall,
+  Usage,
 } from './types';
 import { ProviderError } from './types';
 
@@ -22,11 +23,15 @@ export interface AnthropicClientOptions {
   fetch?: FetchLike;
 }
 
-type ABlock =
+type CacheControl = { cache_control?: { type: 'ephemeral' } };
+
+type ABlock = (
   | { type: 'text'; text: string }
   | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
   | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; tool_use_id: string; content: ABlock[]; is_error?: boolean };
+  | { type: 'tool_result'; tool_use_id: string; content: ABlock[]; is_error?: boolean }
+) &
+  CacheControl;
 
 interface AMessage {
   role: 'user' | 'assistant';
@@ -73,6 +78,43 @@ export function toAnthropicMessages(messages: ChatMessage[], vision: boolean): A
   return out;
 }
 
+const EPHEMERAL = { type: 'ephemeral' } as const;
+
+/**
+ * Marks the end of the second-to-last message as a cache breakpoint. The
+ * last message (the newest tool results, with IAW's task reminder appended)
+ * changes in the next request; everything before it stays byte-identical, so
+ * the next request reads this prefix from the cache and writes a longer one.
+ */
+export function markCacheBreakpoint(messages: AMessage[]): AMessage[] {
+  if (messages.length < 2) return messages;
+  const out = messages.slice();
+  const i = out.length - 2;
+  const blocks = out[i]!.content.slice();
+  blocks[blocks.length - 1] = { ...blocks[blocks.length - 1]!, cache_control: EPHEMERAL };
+  out[i] = { ...out[i]!, content: blocks };
+  return out;
+}
+
+interface AUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+}
+
+/** Anthropic reports uncached, cache-read and cache-written input separately; IAW counts all input. */
+export function anthropicUsage(u: AUsage | undefined, outputTokens?: number): Usage {
+  const read = u?.cache_read_input_tokens ?? 0;
+  const write = u?.cache_creation_input_tokens ?? 0;
+  return {
+    inputTokens: u?.input_tokens === undefined ? undefined : u.input_tokens + read + write,
+    outputTokens: outputTokens ?? u?.output_tokens,
+    ...(read ? { cacheReadTokens: read } : {}),
+    ...(write ? { cacheWriteTokens: write } : {}),
+  };
+}
+
 function mapStop(reason: string | undefined): StopReason {
   switch (reason) {
     case 'tool_use':
@@ -93,7 +135,7 @@ interface AStreamEvent {
   index?: number;
   content_block?: { type: string; id?: string; name?: string; text?: string };
   delta?: { type?: string; text?: string; partial_json?: string; stop_reason?: string };
-  message?: { usage?: { input_tokens?: number } };
+  message?: { usage?: AUsage };
   usage?: { output_tokens?: number };
   error?: { message?: string };
 }
@@ -120,13 +162,15 @@ export class AnthropicClient implements ModelClient {
 
   async *stream(req: ChatRequest): AsyncGenerator<StreamEvent> {
     const streaming = this.capabilities.streaming;
+    const messages = toAnthropicMessages(req.messages, this.capabilities.vision);
     const body: Record<string, unknown> = {
       model: req.model,
       max_tokens: req.maxTokens ?? 4096,
-      messages: toAnthropicMessages(req.messages, this.capabilities.vision),
+      messages: req.promptCaching ? markCacheBreakpoint(messages) : messages,
       stream: streaming,
     };
-    if (req.system) body.system = req.system;
+    // A breakpoint on the system prompt caches the tools too (they come first).
+    if (req.system) body.system = req.promptCaching ? [{ type: 'text', text: req.system, cache_control: EPHEMERAL }] : req.system;
     if (req.temperature !== undefined) body.temperature = req.temperature;
     if (req.tools?.length && this.capabilities.toolCalling) {
       body.tools = req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
@@ -142,19 +186,19 @@ export class AnthropicClient implements ModelClient {
       const json = (await res.json()) as {
         content?: { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }[];
         stop_reason?: string;
-        usage?: { input_tokens?: number; output_tokens?: number };
+        usage?: AUsage;
       };
       for (const b of json.content ?? []) {
         if (b.type === 'text' && b.text) yield { type: 'text', delta: b.text };
         if (b.type === 'tool_use' && b.name) yield { type: 'tool_call', call: { id: b.id ?? b.name, name: b.name, arguments: b.input ?? {} } };
       }
-      yield { type: 'done', stopReason: mapStop(json.stop_reason), usage: { inputTokens: json.usage?.input_tokens, outputTokens: json.usage?.output_tokens } };
+      yield { type: 'done', stopReason: mapStop(json.stop_reason), usage: anthropicUsage(json.usage) };
       return;
     }
 
     const tools = new Map<number, { id: string; name: string; json: string }>();
     let stop: string | undefined;
-    let inputTokens: number | undefined;
+    let startUsage: AUsage | undefined;
     let outputTokens: number | undefined;
     for await (const sse of readSse(res.body, req.signal)) {
       let ev: AStreamEvent;
@@ -165,7 +209,7 @@ export class AnthropicClient implements ModelClient {
       }
       switch (ev.type) {
         case 'message_start':
-          inputTokens = ev.message?.usage?.input_tokens;
+          startUsage = ev.message?.usage;
           break;
         case 'content_block_start':
           if (ev.content_block?.type === 'tool_use' && ev.index !== undefined) {
@@ -198,7 +242,7 @@ export class AnthropicClient implements ModelClient {
           throw new ProviderError(ev.error?.message ?? 'Anthropic stream error', undefined, true);
       }
     }
-    yield { type: 'done', stopReason: mapStop(stop), usage: { inputTokens, outputTokens } };
+    yield { type: 'done', stopReason: mapStop(stop), usage: anthropicUsage(startUsage, outputTokens) };
   }
 
   async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {

@@ -158,6 +158,8 @@ function normalizeProvider(raw: unknown): ProviderConfig | null {
       temperature: typeof params.temperature === 'number' ? Math.min(2, Math.max(0, params.temperature)) : undefined,
       maxTokens: typeof params.maxTokens === 'number' ? clampNum(params.maxTokens, 64, 200_000, 4096) : undefined,
       contextWindow: typeof params.contextWindow === 'number' ? clampNum(params.contextWindow, 2048, 1_048_576, 16_384) : undefined,
+      taskTokenBudget: typeof params.taskTokenBudget === 'number' && params.taskTokenBudget > 0 ? clampNum(params.taskTokenBudget, 1000, 1_000_000_000, 200_000) : undefined,
+      dailyTokenBudget: typeof params.dailyTokenBudget === 'number' && params.dailyTokenBudget > 0 ? clampNum(params.dailyTokenBudget, 1000, 1_000_000_000, 1_000_000) : undefined,
     },
     overrides: {
       streaming: pick(overrides.streaming, isOverride, 'auto'),

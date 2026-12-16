@@ -35,7 +35,7 @@ Each test starts a fresh persistent browser profile, loads `dist/` as an extensi
 | `multi-tab.spec.ts` | A task opens a grouped background tab, acts there through `t2` refs while `t1` is current, lists tabs, survives the user closing a tab, and never closes `t1` |
 | `trusted-input.spec.ts` | Trusted input against a page that ignores synthetic events: click, typing, Enter, clearing, a click in a cross-origin iframe, and the fallback without permission. The `grantDebugger` fixture option loads a copy of `dist/` whose manifest requires `debugger`, because a permission prompt cannot be answered from a test. |
 
-**The mock model.** `tests/e2e/server.ts` serves the fixture pages from `tests/e2e/fixtures/` and an OpenAI-compatible `/v1/chat/completions` endpoint. A small scripted "brain" picks the next tool call from the instruction and from the previous tool results. This exercises streaming, native tool calls, the policy and the verification path deterministically. Paths under `/strict/` reject `chrome-extension://` origins, to emulate strict local servers.
+**The mock model.** `tests/e2e/server.ts` serves the fixture pages from `tests/e2e/fixtures/` and an OpenAI-compatible `/v1/chat/completions` endpoint. A small scripted "brain" picks the next tool call from the instruction and from the previous tool results. This exercises streaming, native tool calls, the policy and the verification path deterministically. The mock reports about one input token per four characters of the request, so token budgets behave realistically. Paths under `/strict/` reject `chrome-extension://` origins, to emulate strict local servers.
 
 ## Live tests (opt-in)
 

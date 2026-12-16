@@ -59,14 +59,26 @@ export interface ChatRequest {
   maxTokens?: number;
   /** Tokens the server should reserve for prompt + answer (Ollama: num_ctx). */
   contextWindow?: number;
+  /**
+   * Ask the provider to cache the stable prefix (tools, system prompt and the
+   * conversation up to the previous step). Anthropic: cache_control breakpoints.
+   */
+  promptCaching?: boolean;
+  /** Stable per-conversation key that helps the provider route to its cache (OpenAI: prompt_cache_key). */
+  cacheKey?: string;
   signal?: AbortSignal;
 }
 
 export type StopReason = 'end' | 'tool_calls' | 'max_tokens' | 'other';
 
 export interface Usage {
+  /** All input tokens, including those read from or written to the prompt cache. */
   inputTokens?: number;
   outputTokens?: number;
+  /** Input tokens served from the prompt cache. */
+  cacheReadTokens?: number;
+  /** Input tokens written to the prompt cache. */
+  cacheWriteTokens?: number;
 }
 
 export type StreamEvent =
@@ -102,6 +114,10 @@ export interface ModelParams {
   maxTokens?: number;
   /** Context window in tokens (sent to Ollama as num_ctx). */
   contextWindow?: number;
+  /** Tokens (input + output) one task run may use before IAW stops it. */
+  taskTokenBudget?: number;
+  /** Tokens (input + output) all tasks may use with this provider per day. */
+  dailyTokenBudget?: number;
 }
 
 /** Persisted provider configuration (never contains the secret itself). */

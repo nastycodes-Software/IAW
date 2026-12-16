@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { prepareMessages, repairToolResults } from '../../src/agent/context';
 import { detectInjection, wrapUntrusted } from '../../src/agent/injection';
 import { classifyToolCall, decide, validateNavigationUrl } from '../../src/agent/policy';
-import { AgentRuntime, type AgentConfig, type ToolHost } from '../../src/agent/runtime';
+import { AgentRuntime, type AgentConfig, type TokenAllowance, type ToolHost } from '../../src/agent/runtime';
 import type { ChatMessage, ChatRequest, ModelClient, StreamEvent, ToolCall } from '../../src/providers/types';
 import { applySessionEvent, createSessionState, type ConfirmationRequest, type SessionEvent } from '../../src/shared/session';
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';
@@ -207,7 +207,7 @@ class FakeTools implements ToolHost {
   }
 }
 
-function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentConfig>; approve?: boolean | ((r: ConfirmationRequest) => boolean); gate?: Promise<void> } = {}) {
+function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentConfig>; approve?: boolean | ((r: ConfirmationRequest) => boolean); gate?: Promise<void>; allowance?: TokenAllowance } = {}) {
   const model = new ScriptedModel(turns, opts.gate);
   const tools = opts.tools ?? new FakeTools();
   let state = createSessionState({ id: 's', title: 't', tabId: 1, url: '', createdAt: 0, providerName: '', model: '' });
@@ -217,6 +217,7 @@ function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentC
     client: model,
     tools,
     config: { model: 'm', maxSteps: 10, maxDurationMs: 60_000, policy, allowScreenshots: false, ...opts.config },
+    allowance: opts.allowance,
     emit: (e) => {
       events.push(e);
       state = applySessionEvent(state, e);
@@ -230,6 +231,63 @@ function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentC
   });
   return { rt, model, tools, events, confirmations, state: () => state };
 }
+
+describe('prompt caching and token budgets', () => {
+  const observe = (n: number): ChatMessage[] => {
+    const out: ChatMessage[] = [{ role: 'user', content: 'task' }];
+    for (let i = 1; i <= n; i++) {
+      out.push({ role: 'assistant', content: '', toolCalls: [{ id: `g${i}`, name: 'get_page', arguments: {} }] });
+      out.push({ role: 'tool', toolCallId: `g${i}`, name: 'get_page', content: `PAGE ${i}` });
+    }
+    return out;
+  };
+  const shown = (msgs: ChatMessage[]) => msgs.filter((m) => m.role === 'tool').map((m) => (String(m.content).startsWith('PAGE') ? String(m.content).split('\n')[0] : '-'));
+
+  it('omits old observations in batches, so the prefix stays the same for several steps', () => {
+    expect(shown(prepareMessages(observe(5), { keepObservations: 2 }))).toEqual(['-', '-', '-', 'PAGE 4', 'PAGE 5']);
+    const batched = [3, 4, 5, 6, 7].map((n) => shown(prepareMessages(observe(n), { keepObservations: 2, staleBatch: 4 })));
+    expect(batched).toEqual([
+      ['PAGE 1', 'PAGE 2', 'PAGE 3'],
+      ['PAGE 1', 'PAGE 2', 'PAGE 3', 'PAGE 4'],
+      ['PAGE 1', 'PAGE 2', 'PAGE 3', 'PAGE 4', 'PAGE 5'],
+      ['-', '-', '-', '-', 'PAGE 5', 'PAGE 6'],
+      ['-', '-', '-', '-', 'PAGE 5', 'PAGE 6', 'PAGE 7'],
+    ]);
+  });
+
+  it('asks for caching with a stable key that is not the session id', async () => {
+    const { rt, model } = setup([{ text: 'ok' }], { config: { promptCaching: true } });
+    await rt.run('hi');
+    expect(model.requests[0]).toMatchObject({ promptCaching: true, cacheKey: 'iaw-N' });
+    const plain = setup([{ text: 'ok' }]);
+    await plain.rt.run('hi');
+    expect(plain.model.requests[0]!.cacheKey).toBeUndefined();
+  });
+
+  it('stops a run at its token budget and resets it for the next run', async () => {
+    const turns: Turn[] = [{ calls: [{ name: 'get_page', arguments: {} }] }, { calls: [{ name: 'get_page', arguments: {} }] }, { calls: [{ name: 'get_page', arguments: {} }] }, { text: 'done' }];
+    const { rt, model, state } = setup(turns, { config: { taskTokenBudget: 20 } });
+    await rt.run('go');
+    // Each call uses 12 tokens: the third call would exceed the budget.
+    expect(model.requests).toHaveLength(2);
+    expect(state().status).toBe('failed');
+    expect(state().error).toMatch(/Stopped after 24 tokens \(token budget per task: 20\)/);
+    await rt.retry();
+    expect(model.requests).toHaveLength(4);
+    expect(state().status).toBe('completed');
+  });
+
+  it('records usage against a shared allowance and stops when it is exhausted', async () => {
+    const recorded: number[] = [];
+    let left = 1;
+    const allowance: TokenAllowance = { exhausted: async () => (left-- > 0 ? null : 'Daily budget used up.'), record: async (n) => void recorded.push(n) };
+    const { rt, model, state } = setup([{ calls: [{ name: 'get_page', arguments: {} }] }, { text: 'never' }], { allowance });
+    await rt.run('go');
+    expect(model.requests).toHaveLength(1);
+    expect(recorded).toEqual([12]);
+    expect(state().error).toBe('Daily budget used up.');
+  });
+});
 
 describe('AgentRuntime', () => {
   it('runs a multi-step task: observe → act → verify → answer', async () => {
@@ -247,7 +305,7 @@ describe('AgentRuntime', () => {
     expect(s.timeline.filter((i) => i.kind === 'tool').every((i) => i.kind === 'tool' && i.status === 'succeeded')).toBe(true);
     const final = s.timeline.at(-1);
     expect(final).toMatchObject({ kind: 'assistant', text: 'Done – the item is open.', streaming: false });
-    expect(s.usage).toEqual({ inputTokens: 40, outputTokens: 8 });
+    expect(s.usage).toEqual({ inputTokens: 40, outputTokens: 8, cachedTokens: 0 });
     // Tool output reaches the model wrapped as untrusted content.
     const lastReq = model.requests.at(-1)!;
     const toolMsg = lastReq.messages.find((m) => m.role === 'tool' && m.name === 'click');
