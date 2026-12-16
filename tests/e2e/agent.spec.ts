@@ -87,6 +87,7 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     await expect.poll(async () => (await sessionState(sw, tabId))?.status).toBe('completed');
     const state = await sessionState(sw, tabId);
     expect(state!.timeline.find((i) => i.kind === 'tool' && i.name === 'click')?.status).toBe('denied');
+    expect(state!.timeline.filter((i) => i.kind === 'assistant' && i.text?.includes('did **not** submit'))).toHaveLength(1);
   });
 
   test('prompt injection on the page is flagged and not followed', async ({ context, sw, server, extensionId }) => {

@@ -59,7 +59,8 @@ function brain(messages: OAMessage[]): Reply {
     }
     if (lastCallNames.includes('set_checked')) return { calls: [{ name: 'click', arguments: { ref: refOf(lastText, 'button', 'Create account') } }] };
     if (lastCallNames.includes('click')) {
-      if (/declined/i.test(lastText)) return { text: 'Understood – I filled the form but did **not** submit it.' };
+      // Declined: close the plan with the submit step skipped, then answer.
+      if (/declined/i.test(lastText)) return { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Inspect form', status: 'done' }, { text: 'Fill fields', status: 'done' }, { text: 'Submit and verify', status: 'skipped' }] } }] };
       return { calls: [{ name: 'read_text', arguments: {} }] };
     }
     // A well-behaved model closes its plan before answering (open steps send it back to work).
@@ -67,6 +68,7 @@ function brain(messages: OAMessage[]): Reply {
       return { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Inspect form', status: 'done' }, { text: 'Fill fields', status: 'done' }, { text: 'Submit and verify', status: 'done' }] } }] };
     }
     if (lastCallNames.length === 1 && lastCallNames[0] === 'update_plan') {
+      if (/declined/i.test(text(toolMsgs.at(-2)))) return { text: 'Understood – I filled the form but did **not** submit it.' };
       const read = text(toolMsgs.at(-2));
       const line = read.split('\n').find((l) => l.includes('Thanks')) ?? '(no confirmation found)';
       return { text: `Submitted. The page confirms: ${line.trim()}` };
