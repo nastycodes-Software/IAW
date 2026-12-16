@@ -55,6 +55,7 @@ export const IconList = make(['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4 6l1 1 2-2',
 export const IconTrash = make(['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6']);
 export const IconExternal = make(['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6']);
 export const IconInfo = make(['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 16v-4', 'M12 8h.01']);
+export const IconDownload = make(['M12 3v12', 'M7 10l5 5 5-5', 'M5 21h14']);
 export const IconCopy = make(['M9 9h11v11H9z', 'M5 15H4V4h11v1']);
 export const IconCamera = make(['M3 7h4l2-3h6l2 3h4v13H3z', 'M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z']);
 export const IconBack = make(['M19 12H5', 'M12 19l-7-7 7-7']);

@@ -11,7 +11,11 @@ import {
   type Hotkey,
   type Settings,
 } from '../shared/settings';
-import { updateSettings } from '../platform/settingsStore';
+import { saveSettings, updateSettings } from '../platform/settingsStore';
+import { history as taskHistory } from '../platform/history';
+import { secrets } from '../platform/secrets';
+import { BackupError, backupFileName, describeSettingsImport, historyBackup, parseHistoryBackup, parseSettingsBackup, settingsBackup } from '../shared/backup';
+import { downloadText, pickTextFile } from '../ui/files';
 import { audit, type AuditDecision, type AuditEntry } from '../platform/audit';
 import { Button, Card, Input, Kbd, Row, Segmented, Select, Switch, Textarea, cx } from '../ui/components';
 import { IconCheck, IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IconTrash, IawMark } from '../ui/icons';
@@ -455,6 +459,77 @@ function ApprovalsSection({ s }: { s: Settings }) {
   );
 }
 
+function BackupGroup({ s }: { s: Settings }) {
+  const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const fail = (err: unknown) => setStatus({ tone: 'error', text: err instanceof BackupError ? err.message : `Import failed: ${err instanceof Error ? err.message : String(err)}` });
+
+  const importSettings = async () => {
+    const text = await pickTextFile();
+    if (text === null) return;
+    const next = parseSettingsBackup(text);
+    for (const p of next.providers) p.hasApiKey = !!(await secrets.get(p.id).catch(() => undefined));
+    const missing = next.providers.filter((p) => !p.hasApiKey && (p.kind === 'anthropic' || p.kind === 'openai'));
+    const summary = describeSettingsImport(next).map((l) => `• ${l}`);
+    if (!confirm(`Replace all settings with this backup?\n\n${summary.join('\n')}`)) return;
+    await saveSettings(next);
+    setStatus({ tone: 'ok', text: `Settings imported.${missing.length ? ` Add the API key for ${missing.map((p) => p.name).join(', ')} under AI providers.` : ''}` });
+  };
+
+  const importHistory = async () => {
+    const text = await pickTextFile();
+    if (text === null) return;
+    const all = parseHistoryBackup(text);
+    // Tasks older than the retention would be pruned on the next start.
+    const cutoff = Date.now() - s.history.retentionDays * 86_400_000;
+    const recent = all.filter((t) => t.updatedAt >= cutoff);
+    const added = await taskHistory.importStates(recent);
+    const skipped = all.length - added;
+    setStatus({
+      tone: 'ok',
+      text: `Imported ${added} task${added === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped}: already present${recent.length < all.length ? ` or older than ${s.history.retentionDays} days` : ''}.` : ''} Imported tasks can be read, not continued.`,
+    });
+  };
+
+  return (
+    <Group title="Backup">
+      <Row title="Settings" description="Providers, safety, shortcuts and appearance. API keys are never exported.">
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => downloadText(backupFileName('settings', null, 'json'), JSON.stringify(settingsBackup(s), null, 2))}>
+            Export
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void importSettings().catch(fail)}>
+            Import…
+          </Button>
+        </div>
+      </Row>
+      <Row title="Task history" description="All stored tasks with their timelines. Page content quoted in tool results is included.">
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              void taskHistory
+                .states()
+                .then((states) => downloadText(backupFileName('history', null, 'json'), JSON.stringify(historyBackup(states))))
+                .catch(fail)
+            }
+          >
+            Export
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void importHistory().catch(fail)}>
+            Import…
+          </Button>
+        </div>
+      </Row>
+      {status && (
+        <p role="status" className={cx('pb-3 pt-2 text-xs', status.tone === 'error' ? 'text-danger' : 'text-success')}>
+          {status.text}
+        </p>
+      )}
+    </Group>
+  );
+}
+
 function HistorySection({ s }: { s: Settings }) {
   const [cleared, setCleared] = useState(false);
   return (
@@ -482,6 +557,7 @@ function HistorySection({ s }: { s: Settings }) {
           </Button>
         </Row>
       </Group>
+      <BackupGroup s={s} />
       <Group title="Diagnostics">
         <Row title="Log level" description="Logs go to the extension's service-worker console. Secrets are always redacted.">
           <Select className="!w-32" value={s.logging.level} onChange={({ target: { value } }) => save((d) => void (d.logging.level = value as Settings['logging']['level']))}>

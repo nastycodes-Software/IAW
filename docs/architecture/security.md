@@ -110,6 +110,7 @@ With the optional `debugger` permission, IAW sends clicks, text and keys as real
 - No telemetry. The only network traffic goes to the configured provider and the pages the agent opens.
 - What is sent to the model can be limited under *Privacy & context*: page context, selection, target element, and form-value redaction.
 - History is local (IndexedDB), pruned by age and count, and stored without screenshots. The audit log of permission decisions follows the same retention.
+- Exports (`src/shared/backup.ts`) never contain API keys: they live in IndexedDB, outside the settings, and exported providers are marked as having no key. History exports and transcripts contain page text from tool results. Imports are untrusted: settings pass the normal normalization (so critical actions can never become “Always allow”), and imported tasks are rebuilt field by field as finished, read-only tasks without agent state. Replacing settings asks for confirmation with a summary of what changes the safety behaviour.
 
 ## Known limitations
 

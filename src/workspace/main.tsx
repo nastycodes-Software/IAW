@@ -7,8 +7,10 @@ import { formatHotkey, type Settings } from '../shared/settings';
 import { updateSettings } from '../platform/settingsStore';
 import { Badge, Button, IconButton, Kbd, Select, cx } from '../ui/components';
 import { useSessionClient } from '../ui/hooks';
-import { IconArrowUp, IconBack, IconGlobe, IconHistory, IconPlus, IconSettings, IconSpark, IconTrash, IawMark } from '../ui/icons';
+import { IconArrowUp, IconBack, IconDownload, IconGlobe, IconHistory, IconPlus, IconSettings, IconSpark, IconTrash, IawMark } from '../ui/icons';
 import { PageRoot } from '../ui/page';
+import { downloadText } from '../ui/files';
+import { backupFileName, transcriptMarkdown } from '../shared/backup';
 import { ConfirmationCard, PlanView, STATUS_LABEL, StatusBar, Timeline } from '../ui/timeline';
 
 const params = new URLSearchParams(location.search);
@@ -211,6 +213,11 @@ function Workspace({ settings }: { settings: Settings }) {
             </div>
           )}
         </div>
+        {session && !showHistory && session.timeline.length > 0 && (
+          <IconButton label="Export transcript" onClick={() => downloadText(backupFileName('task', session.title, 'md'), transcriptMarkdown(session), 'text/markdown')}>
+            <IconDownload size={15} />
+          </IconButton>
+        )}
         <IconButton label="History" onClick={() => setShowHistory((v) => !v)}>
           <IconHistory size={15} />
         </IconButton>

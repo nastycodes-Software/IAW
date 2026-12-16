@@ -66,10 +66,22 @@ The risk categories are: submitting forms, sending messages, purchases, payments
 | --- | --- |
 | AI providers | Add, test and select providers and models |
 | Agent & safety | Autonomy, risk categories, step and time limits, custom instructions, screenshots, trusted input |
+| Approvals | Sites with “Always allow”, audit log of permission decisions |
 | Shortcuts & cursor | In-page shortcut, where the bar opens, target highlight, agent cursor |
 | Privacy & context | What context is sent to the model (page, selection, target), form-value redaction, disabled sites |
 | Appearance | Theme (system, light or dark), accent colour, reduced motion |
-| History & data | Retention and session limit, clearing history |
+| History & data | Retention and session limit, clearing history, backup (export and import) |
+
+### Backup and transcripts
+
+Under *History & data → Backup*:
+
+| Item | Export | Import |
+| --- | --- | --- |
+| Settings | A JSON file with providers, safety, approvals, shortcuts and appearance. **API keys are never included.** | Replaces all settings after a summary (autonomy, categories without approval, sites with “Always allow”). Keys still stored in this browser stay attached to their providers; add missing ones under *AI providers*. |
+| Task history | A JSON file with all stored tasks and their timelines, including page text quoted in tool results. | Adds the tasks that are not already present. Tasks older than the retention are skipped. Imported tasks can be read but not continued. |
+
+To save one task as a readable Markdown transcript, open it in the workspace and choose **Export transcript** (download icon) in the header.
 
 ### Trusted input
 

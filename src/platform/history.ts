@@ -31,6 +31,24 @@ export const history = {
     const all = await tx<StoredSession[]>(STORES.sessions, 'readonly', (st) => st.getAll());
     return all.map((r) => summarize(r.state)).sort((a, b) => b.updatedAt - a.updatedAt);
   },
+  /** All stored task states, newest first (for export; without agent messages). */
+  async states(): Promise<SessionState[]> {
+    const all = await tx<StoredSession[]>(STORES.sessions, 'readonly', (st) => st.getAll());
+    return all.map((r) => r.state).sort((a, b) => b.updatedAt - a.updatedAt);
+  },
+  /** Adds imported, read-only tasks; tasks whose id is already stored are skipped. Returns how many were added. */
+  async importStates(states: SessionState[]): Promise<number> {
+    const db = await openDb();
+    const store = db.transaction(STORES.sessions, 'readwrite').objectStore(STORES.sessions);
+    const existing = new Set((await reqToPromise(store.getAllKeys())).map(String));
+    let added = 0;
+    for (const state of states) {
+      if (existing.has(state.id)) continue;
+      store.put({ id: state.id, updatedAt: state.updatedAt, state } satisfies StoredSession);
+      added++;
+    }
+    return added;
+  },
   async remove(id: string): Promise<void> {
     await tx(STORES.sessions, 'readwrite', (st) => st.delete(id));
   },
