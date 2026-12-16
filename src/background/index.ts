@@ -99,7 +99,11 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 });
 
 // ---------- one-off messages ----------
-const isExtensionPage = (sender: chrome.runtime.MessageSender) => !sender.tab && sender.url?.startsWith(chrome.runtime.getURL(''));
+/**
+ * An extension page of its own: the side panel, a popup, or settings and the
+ * workspace opened as a tab (top frame). Not the overlay frame inside web pages.
+ */
+const isExtensionPage = (sender: chrome.runtime.MessageSender) => !!sender.url?.startsWith(chrome.runtime.getURL('')) && (!sender.tab || sender.frameId === 0);
 
 chrome.runtime.onMessage.addListener((msg: RuntimeRequest, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;

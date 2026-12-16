@@ -26,6 +26,8 @@ interface LiveSession {
   runtime: AgentRuntime | null;
   pendingConfirm: { id: string; resolve: (approved: boolean) => void } | null;
   persistTimer?: ReturnType<typeof setTimeout>;
+  /** Set when the task was deleted: pending writes must not bring it back. */
+  discarded?: boolean;
   agentSnapshot?: StoredSession['agent'];
 }
 
@@ -287,6 +289,7 @@ export class SessionManager {
     const live = this.sessions.get(id);
     if (live) {
       this.control(id, 'cancel');
+      this.discard(live);
       this.sessions.delete(id);
       for (const [tab, sid] of [...this.tabSession]) if (sid === id) this.setTabSession(tab, undefined);
     }
@@ -294,8 +297,17 @@ export class SessionManager {
   }
 
   async clearHistory() {
-    for (const [id, s] of this.sessions) if (!isActive(s.state.status)) this.sessions.delete(id);
+    for (const [id, s] of this.sessions) {
+      if (isActive(s.state.status)) continue;
+      this.discard(s);
+      this.sessions.delete(id);
+    }
     await history.clear();
+  }
+
+  private discard(live: LiveSession) {
+    live.discarded = true;
+    clearTimeout(live.persistTimer);
   }
 
   // ---------- internals ----------
@@ -377,9 +389,10 @@ export class SessionManager {
 
   private schedulePersist(live: LiveSession, immediate: boolean) {
     clearTimeout(live.persistTimer);
+    if (live.discarded) return;
     const run = async () => {
       const settings = await loadSettings();
-      if (!settings.history.enabled) return;
+      if (!settings.history.enabled || live.discarded) return;
       const agent = live.runtime?.snapshot() ?? live.agentSnapshot;
       await history.put({ id: live.state.id, updatedAt: live.state.updatedAt, state: { ...live.state, pendingConfirmation: null }, agent });
       if (immediate) await history.prune(settings.history.retentionDays, settings.history.maxSessions);
