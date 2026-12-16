@@ -3,6 +3,8 @@ import { createLogger, setLogLevel } from '../shared/logger';
 import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
 import { history } from '../platform/history';
 import type { Settings } from '../shared/settings';
+import { localEndpointHosts } from '../shared/localEndpoints';
+import { PROVIDER_PRESETS } from '../providers/registry';
 import { SessionManager } from './sessions';
 import { ensureContentScript, forgetFrameTokens, isScriptableUrl, recordFrameToken } from './tabTools';
 
@@ -30,22 +32,14 @@ async function openWorkspace(tab: chrome.tabs.Tab | undefined, sessionId?: strin
 // ---------- local endpoints (Ollama / LM Studio) ----------
 /**
  * Local model servers often reject requests carrying a chrome-extension://
- * Origin header (CORS allow-lists). For endpoints on this machine we strip the
- * Origin header for requests initiated by IAW only.
+ * Origin header (CORS allow-lists). For endpoints on this machine or in the
+ * local network we strip the Origin header for requests initiated by IAW only.
  */
 async function applyLocalEndpointRules(settings: Settings) {
   if (!chrome.declarativeNetRequest) return;
-  const hosts = new Set<string>();
-  for (const p of settings.providers) {
-    try {
-      const h = new URL(p.baseUrl).hostname;
-      if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.localhost')) hosts.add(h.replace(/^\[|\]$/g, ''));
-    } catch {
-      /* invalid url */
-    }
-  }
+  const hosts = localEndpointHosts(settings.providers, (kind) => PROVIDER_PRESETS[kind].defaultBaseUrl);
   const existing = await chrome.declarativeNetRequest.getSessionRules();
-  const rules: chrome.declarativeNetRequest.Rule[] = hosts.size
+  const rules: chrome.declarativeNetRequest.Rule[] = hosts.length
     ? [
         {
           id: 1,
@@ -55,7 +49,7 @@ async function applyLocalEndpointRules(settings: Settings) {
             requestHeaders: [{ header: 'origin', operation: 'remove' as chrome.declarativeNetRequest.HeaderOperation }],
           },
           condition: {
-            requestDomains: [...hosts],
+            requestDomains: hosts,
             initiatorDomains: [chrome.runtime.id],
             resourceTypes: ['xmlhttprequest' as chrome.declarativeNetRequest.ResourceType, 'other' as chrome.declarativeNetRequest.ResourceType],
           },

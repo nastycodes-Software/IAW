@@ -160,6 +160,14 @@ describe('Ollama adapter', () => {
     expect(calls[0]!.body.options).toEqual({ num_ctx: 32_768 });
   });
 
+  it('explains a 403 as a rejected extension origin', async () => {
+    const { fetch } = mockFetch([() => new Response('', { status: 403 })]);
+    const client = new OllamaClient({ baseUrl: 'http://192.168.178.20:11434', capabilities: caps, fetch });
+    await expect(collect(client.stream({ model: 'llama', messages: [{ role: 'user', content: 'x' }] }))).rejects.toThrow(
+      /403 from Ollama at 192\.168\.178\.20:11434[^]*OLLAMA_ORIGINS=chrome-extension:\/\/\*/,
+    );
+  });
+
   it('lists models from /api/tags', async () => {
     const { fetch } = mockFetch([() => new Response(JSON.stringify({ models: [{ name: 'qwen3:8b' }, { name: 'llama3.2' }] }))]);
     const client = new OllamaClient({ baseUrl: 'http://localhost:11434', capabilities: caps, fetch });

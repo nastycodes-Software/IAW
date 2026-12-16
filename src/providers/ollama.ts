@@ -10,6 +10,20 @@ import { ProviderError } from './types';
  */
 export const OLLAMA_DEFAULT_CONTEXT = 16_384;
 
+/** Ollama answers 403 with an empty body when the request's Origin is not in OLLAMA_ORIGINS. */
+function originRejected(baseUrl: string): ProviderError {
+  let host = baseUrl;
+  try {
+    host = new URL(baseUrl).host;
+  } catch {
+    /* keep as is */
+  }
+  return new ProviderError(
+    `HTTP 403 from Ollama at ${host}: it rejected the browser extension. Reload IAW (it removes the extension origin for local-network servers), or on the Ollama computer set the environment variable OLLAMA_ORIGINS=chrome-extension://* and restart Ollama.`,
+    403,
+  );
+}
+
 export interface OllamaClientOptions {
   baseUrl: string;
   apiKey?: string;
@@ -96,6 +110,8 @@ export class OllamaClient implements ModelClient {
       headers: this.headers(),
       body: JSON.stringify(body),
       signal: req.signal,
+    }).catch((err: unknown) => {
+      throw err instanceof ProviderError && err.status === 403 ? originRejected(this.opts.baseUrl) : err;
     });
 
     const calls: ToolCall[] = [];
