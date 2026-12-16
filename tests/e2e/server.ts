@@ -62,8 +62,13 @@ function brain(messages: OAMessage[]): Reply {
       if (/declined/i.test(lastText)) return { text: 'Understood – I filled the form but did **not** submit it.' };
       return { calls: [{ name: 'read_text', arguments: {} }] };
     }
+    // A well-behaved model closes its plan before answering (open steps send it back to work).
     if (lastCallNames.includes('read_text')) {
-      const line = lastText.split('\n').find((l) => l.includes('Thanks')) ?? '(no confirmation found)';
+      return { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Inspect form', status: 'done' }, { text: 'Fill fields', status: 'done' }, { text: 'Submit and verify', status: 'done' }] } }] };
+    }
+    if (lastCallNames.length === 1 && lastCallNames[0] === 'update_plan') {
+      const read = text(toolMsgs.at(-2));
+      const line = read.split('\n').find((l) => l.includes('Thanks')) ?? '(no confirmation found)';
       return { text: `Submitted. The page confirms: ${line.trim()}` };
     }
   }

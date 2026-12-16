@@ -63,7 +63,7 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     const state = await sessionState(sw, tabId);
     expect(state?.plan).toHaveLength(3);
     const tools = state!.timeline.filter((i) => i.kind === 'tool');
-    expect(tools.map((t) => t.name)).toEqual(['update_plan', 'get_page', 'type_text', 'type_text', 'select_option', 'set_checked', 'get_page', 'click', 'read_text']);
+    expect(tools.map((t) => t.name)).toEqual(['update_plan', 'get_page', 'type_text', 'type_text', 'select_option', 'set_checked', 'get_page', 'click', 'read_text', 'update_plan']);
     expect(tools.every((t) => t.status === 'succeeded')).toBe(true);
 
     // The model received tools natively and page data inside untrusted envelopes.
