@@ -2,6 +2,7 @@ import { SESSION_PORT, type ClientMessage, type ContentRequest, type RuntimeRequ
 import { createLogger, setLogLevel } from '../shared/logger';
 import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
 import { history } from '../platform/history';
+import { audit } from '../platform/audit';
 import type { Settings } from '../shared/settings';
 import { localEndpointHosts } from '../shared/localEndpoints';
 import { PROVIDER_PRESETS } from '../providers/registry';
@@ -64,6 +65,7 @@ async function init() {
   setLogLevel(settings.logging.level);
   await applyLocalEndpointRules(settings).catch((err: unknown) => log.warn('dnr rules failed', err));
   await history.prune(settings.history.retentionDays, settings.history.maxSessions).catch(() => 0);
+  await audit.prune(settings.history.retentionDays).catch(() => 0);
 }
 void init();
 onSettingsChanged((s) => {
@@ -174,7 +176,7 @@ chrome.runtime.onConnect.addListener((port) => {
         if (sessions.canAccess(sub, msg.sessionId)) sessions.control(msg.sessionId, msg.action);
         break;
       case 'confirm':
-        if (sessions.canAccess(sub, msg.sessionId)) sessions.confirm(msg.sessionId, msg.requestId, msg.approved);
+        if (sessions.canAccess(sub, msg.sessionId)) sessions.confirm(msg.sessionId, msg.requestId, msg.approved, msg.remember === true);
         break;
       case 'newSession':
         sessions.newSession(sub, msg.tabId);

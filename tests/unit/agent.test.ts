@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { prepareMessages, repairToolResults } from '../../src/agent/context';
 import { detectInjection, wrapUntrusted } from '../../src/agent/injection';
-import { classifyToolCall, decide, validateNavigationUrl } from '../../src/agent/policy';
-import { AgentRuntime, type AgentConfig, type TokenAllowance, type ToolHost } from '../../src/agent/runtime';
+import { approvalsCover, classifyToolCall, decide, rememberableApproval, validateNavigationUrl } from '../../src/agent/policy';
+import { AgentRuntime, type AgentConfig, type ApprovalStore, type AuditEvent, type TokenAllowance, type ToolHost } from '../../src/agent/runtime';
 import type { ChatMessage, ChatRequest, ModelClient, StreamEvent, ToolCall } from '../../src/providers/types';
-import { applySessionEvent, createSessionState, type ConfirmationRequest, type SessionEvent } from '../../src/shared/session';
+import { applySessionEvent, createSessionState, type ConfirmationAnswer, type ConfirmationRequest, type SessionEvent } from '../../src/shared/session';
 import { DEFAULT_SETTINGS } from '../../src/shared/settings';
 import type { ElementFacts, ToolPreflight, ToolResult } from '../../src/shared/tools';
 
@@ -207,7 +207,18 @@ class FakeTools implements ToolHost {
   }
 }
 
-function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentConfig>; approve?: boolean | ((r: ConfirmationRequest) => boolean); gate?: Promise<void>; allowance?: TokenAllowance } = {}) {
+function setup(
+  turns: Turn[],
+  opts: {
+    tools?: FakeTools;
+    config?: Partial<AgentConfig>;
+    approve?: boolean | ConfirmationAnswer | ((r: ConfirmationRequest) => boolean);
+    gate?: Promise<void>;
+    allowance?: TokenAllowance;
+    approvals?: ApprovalStore;
+    audit?: AuditEvent[];
+  } = {},
+) {
   const model = new ScriptedModel(turns, opts.gate);
   const tools = opts.tools ?? new FakeTools();
   let state = createSessionState({ id: 's', title: 't', tabId: 1, url: '', createdAt: 0, providerName: '', model: '' });
@@ -218,6 +229,8 @@ function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentC
     tools,
     config: { model: 'm', maxSteps: 10, maxDurationMs: 60_000, policy, allowScreenshots: false, ...opts.config },
     allowance: opts.allowance,
+    approvals: opts.approvals,
+    audit: opts.audit ? (e) => void opts.audit!.push(e) : undefined,
     emit: (e) => {
       events.push(e);
       state = applySessionEvent(state, e);
@@ -231,6 +244,86 @@ function setup(turns: Turn[], opts: { tools?: FakeTools; config?: Partial<AgentC
   });
   return { rt, model, tools, events, confirmations, state: () => state };
 }
+
+describe('remembered approvals and audit', () => {
+  const send = { level: 'high' as const, categories: ['send' as const], reasons: [] };
+
+  it('remembers only non-critical actions, per host and category', () => {
+    expect(rememberableApproval(send, 'https://www.mail.example.com/inbox')).toEqual({ host: 'mail.example.com', keys: ['send'] });
+    expect(rememberableApproval({ level: 'low', categories: [], reasons: [] }, 'https://a.example/')).toEqual({ host: 'a.example', keys: ['action'] });
+    expect(rememberableApproval({ level: 'critical', categories: ['purchase'], reasons: [] }, 'https://shop.example/')).toBeNull();
+    expect(rememberableApproval({ level: 'high', categories: ['send', 'credentials'], reasons: [] }, 'https://a.example/')).toBeNull();
+    expect(rememberableApproval(send, undefined)).toBeNull();
+    const rules = [{ host: 'mail.example.com', key: 'send' as const, createdAt: 0 }];
+    expect(approvalsCover(rules, 'mail.example.com', ['send'])).toBe(true);
+    expect(approvalsCover(rules, 'mail.example.com', ['send', 'delete'])).toBe(false);
+    expect(approvalsCover(rules, 'other.example.com', ['send'])).toBe(false);
+    expect(approvalsCover(rules, 'mail.example.com', [])).toBe(false);
+  });
+
+  // A fresh script per run: the scripted model consumes its turns.
+  const sendTask = (): Turn[] => [{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'sent twice' }];
+  const store = () => {
+    const rules: { host: string; keys: string[] }[] = [];
+    const approvals: ApprovalStore = {
+      covers: async (host, keys) => keys.every((k) => rules.some((r) => r.host === host && r.keys.includes(k))),
+      remember: async (host, keys) => void rules.push({ host, keys }),
+    };
+    return { rules, approvals };
+  };
+
+  it('"always allow" remembers the approval and skips the next question on that site', async () => {
+    const { rules, approvals } = store();
+    const audit: AuditEvent[] = [];
+    const tools = new FakeTools({ e1: { name: 'Send' } });
+    const { rt, confirmations, state } = setup(sendTask(), { tools, approvals, audit, approve: { approved: true, remember: true } });
+    await rt.run('send it');
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]!.rememberable).toEqual({ host: 'app.example.com', keys: ['send'] });
+    expect(rules).toEqual([{ host: 'app.example.com', keys: ['send'] }]);
+    expect(tools.executed.map((t) => t.name)).toEqual(['click', 'click']);
+    expect(audit.map((a) => a.decision)).toEqual(['approved', 'remembered']);
+    expect(audit[0]).toMatchObject({ host: 'app.example.com', tool: 'click', categories: ['send'], rememberedNow: true });
+    const clicks = state().timeline.filter((i) => i.kind === 'tool');
+    expect(clicks.map((c) => (c.kind === 'tool' ? c.approvedByRule : null))).toEqual([undefined, 'app.example.com']);
+  });
+
+  it('a plain approval remembers nothing, and declines and blocks are audited', async () => {
+    const { rules, approvals } = store();
+    const audit: AuditEvent[] = [];
+    const { rt, confirmations } = setup(sendTask(), { tools: new FakeTools({ e1: { name: 'Send' } }), approvals, audit, approve: true });
+    await rt.run('send it');
+    expect(confirmations).toHaveLength(2);
+    expect(rules).toEqual([]);
+    expect(audit.map((a) => a.decision)).toEqual(['approved', 'approved']);
+
+    const declined: AuditEvent[] = [];
+    const d = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'ok' }], { tools: new FakeTools({ e1: { name: 'Send' } }), audit: declined, approve: false });
+    await d.rt.run('send it');
+    expect(declined.map((a) => a.decision)).toEqual(['declined']);
+    // Without an approval store, the card offers no "always allow".
+    expect(d.confirmations[0]!.rememberable).toBeUndefined();
+  });
+
+  it('never offers or applies rules for critical actions, and audits consequential actions allowed on their own', async () => {
+    const approvals: ApprovalStore = { covers: async () => true, remember: async () => undefined };
+    const audit: AuditEvent[] = [];
+    const tools = new FakeTools({ e1: { name: 'Buy now' }, e2: { name: 'Send' } });
+    const { rt, confirmations } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }, { name: 'click', arguments: { ref: 'e2' } }] }, { text: 'ok' }], {
+      tools,
+      approvals,
+      audit,
+      config: { policy: { ...policy, autonomy: 'autonomous' } },
+    });
+    await rt.run('buy');
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0]!.rememberable).toBeUndefined();
+    expect(audit.map((a) => [a.decision, a.categories.join()])).toEqual([
+      ['approved', 'purchase'],
+      ['allowed', 'send'],
+    ]);
+  });
+});
 
 describe('prompt caching and token budgets', () => {
   const observe = (n: number): ChatMessage[] => {

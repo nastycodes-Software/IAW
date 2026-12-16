@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState, type ComponentType, type ReactNode } f
 import { createRoot } from 'react-dom/client';
 import '../ui/styles.css';
 import {
+  approvalKeyLabel,
   formatHotkey,
   RISK_CATEGORIES,
   RISK_CATEGORY_LABELS,
@@ -11,15 +12,17 @@ import {
   type Settings,
 } from '../shared/settings';
 import { updateSettings } from '../platform/settingsStore';
+import { audit, type AuditDecision, type AuditEntry } from '../platform/audit';
 import { Button, Card, Input, Kbd, Row, Segmented, Select, Switch, Textarea, cx } from '../ui/components';
-import { IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IawMark } from '../ui/icons';
+import { IconCheck, IconCpu, IconHistory, IconKeyboard, IconLock, IconPalette, IconShield, IconTrash, IawMark } from '../ui/icons';
 import { PageRoot } from '../ui/page';
 import { ProvidersSection } from './Providers';
 
-type SectionId = 'providers' | 'agent' | 'shortcuts' | 'privacy' | 'appearance' | 'history';
+type SectionId = 'providers' | 'agent' | 'approvals' | 'shortcuts' | 'privacy' | 'appearance' | 'history';
 const SECTIONS: { id: SectionId; label: string; icon: ComponentType<{ size?: number }> }[] = [
   { id: 'providers', label: 'AI providers', icon: IconCpu },
   { id: 'agent', label: 'Agent & safety', icon: IconShield },
+  { id: 'approvals', label: 'Approvals', icon: IconCheck },
   { id: 'shortcuts', label: 'Shortcuts & cursor', icon: IconKeyboard },
   { id: 'privacy', label: 'Privacy & context', icon: IconLock },
   { id: 'appearance', label: 'Appearance', icon: IconPalette },
@@ -344,6 +347,114 @@ function AppearanceSection({ s }: { s: Settings }) {
   );
 }
 
+const DECISIONS: Record<AuditDecision, { label: string; tone: string }> = {
+  approved: { label: 'Approved by you', tone: 'text-success' },
+  remembered: { label: 'Allowed by your rule', tone: 'text-success' },
+  allowed: { label: 'Allowed (no approval needed)', tone: 'text-muted' },
+  declined: { label: 'Declined by you', tone: 'text-warn' },
+  blocked: { label: 'Blocked by policy', tone: 'text-danger' },
+};
+
+function ApprovalsSection({ s }: { s: Settings }) {
+  const [entries, setEntries] = useState<AuditEntry[] | null>(null);
+  const [error, setError] = useState('');
+  const load = () => void audit.list().then(setEntries, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  useEffect(load, []);
+  const hosts = [...new Set(s.agent.siteApprovals.map((r) => r.host))].sort();
+  const forget = (host: string, key?: string) => save((d) => void (d.agent.siteApprovals = d.agent.siteApprovals.filter((r) => r.host !== host || (key !== undefined && r.key !== key))));
+  return (
+    <Section title="Approvals" description="Sites where you chose “Always allow”, and a log of every permission decision.">
+      <Group title="Always allowed">
+        {hosts.length === 0 ? (
+          <p className="py-4 text-sm text-muted">
+            None yet. When IAW asks for approval, “Always allow on …” lets that kind of action run on that site without asking again. Purchases, payments and credentials always ask.
+          </p>
+        ) : (
+          hosts.map((host) => (
+            <Row
+              key={host}
+              title={host}
+              description={
+                <span className="flex flex-wrap gap-1.5 pt-1">
+                  {s.agent.siteApprovals
+                    .filter((r) => r.host === host)
+                    .map((r) => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        className="iaw-focus inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs text-muted hover:border-danger/50 hover:text-danger"
+                        title={`Stop allowing ${approvalKeyLabel(r.key).toLowerCase()} on ${host}`}
+                        onClick={() => forget(host, r.key)}
+                      >
+                        {approvalKeyLabel(r.key)} <span aria-hidden>×</span>
+                      </button>
+                    ))}
+                </span>
+              }
+            >
+              <Button size="sm" variant="outline" icon={<IconTrash size={14} />} onClick={() => forget(host)}>
+                Remove
+              </Button>
+            </Row>
+          ))
+        )}
+      </Group>
+      <Group title="Audit log">
+        <div className="py-3">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-xs text-subtle">Newest first. Kept as long as task history (Settings → History & data). Action titles quote page text.</p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!entries?.length}
+              onClick={() => {
+                if (!confirm('Delete the audit log? This cannot be undone.')) return;
+                void audit.clear().then(load);
+              }}
+            >
+              Clear log
+            </Button>
+          </div>
+          {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+          {entries && entries.length === 0 && <p className="py-2 text-sm text-muted">No decisions recorded yet.</p>}
+          {entries && entries.length > 0 && (
+            <div className="iaw-scroll max-h-[28rem] overflow-auto">
+              <table className="w-full text-left text-xs" aria-label="Audit log">
+                <thead className="sticky top-0 bg-surface text-subtle">
+                  <tr>
+                    <th className="py-1.5 pr-3 font-medium">Time</th>
+                    <th className="py-1.5 pr-3 font-medium">Site</th>
+                    <th className="py-1.5 pr-3 font-medium">Action</th>
+                    <th className="py-1.5 font-medium">Decision</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {entries.map((e) => (
+                    <tr key={e.id} className="align-top">
+                      <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-subtle">{new Date(e.at).toLocaleString()}</td>
+                      <td className="py-1.5 pr-3 text-muted">{e.host || '–'}</td>
+                      <td className="py-1.5 pr-3 text-fg">
+                        <div className="max-w-[22rem] truncate" title={e.title}>
+                          {e.title}
+                        </div>
+                        {e.categories.length > 0 && <div className="text-2xs text-subtle">{e.categories.map((c) => RISK_CATEGORY_LABELS[c].label).join(', ')}</div>}
+                      </td>
+                      <td className={cx('whitespace-nowrap py-1.5', DECISIONS[e.decision].tone)}>
+                        {DECISIONS[e.decision].label}
+                        {e.rememberedNow && <div className="text-2xs text-subtle">and set “Always allow”</div>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </Group>
+    </Section>
+  );
+}
+
 function HistorySection({ s }: { s: Settings }) {
   const [cleared, setCleared] = useState(false);
   return (
@@ -435,6 +546,7 @@ function Options({ settings }: { settings: Settings }) {
           </Section>
         )}
         {section === 'agent' && <AgentSection s={settings} />}
+        {section === 'approvals' && <ApprovalsSection s={settings} />}
         {section === 'shortcuts' && <ShortcutsSection s={settings} />}
         {section === 'privacy' && <PrivacySection s={settings} />}
         {section === 'appearance' && <AppearanceSection s={settings} />}

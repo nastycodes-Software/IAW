@@ -4,8 +4,8 @@
  * which is why secrets live here rather than in chrome.storage.
  */
 const DB_NAME = 'iaw';
-const VERSION = 1;
-export const STORES = { secrets: 'secrets', sessions: 'sessions' } as const;
+const VERSION = 2;
+export const STORES = { secrets: 'secrets', sessions: 'sessions', audit: 'audit' } as const;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -21,6 +21,11 @@ export function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORES.sessions)) {
         const s = db.createObjectStore(STORES.sessions, { keyPath: 'id' });
         s.createIndex('updatedAt', 'updatedAt');
+      }
+      // Version 2: audit log of permission decisions.
+      if (!db.objectStoreNames.contains(STORES.audit)) {
+        const a = db.createObjectStore(STORES.audit, { keyPath: 'id', autoIncrement: true });
+        a.createIndex('at', 'at');
       }
     };
     req.onsuccess = () => resolve(req.result);

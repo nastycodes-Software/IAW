@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentType, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ConfirmationRequest, PlanStep, RiskAssessment, SessionState, SessionStatus, TimelineItem, ToolStatus } from '../shared/session';
-import { RISK_CATEGORY_LABELS } from '../shared/settings';
+import { approvalKeyLabel, RISK_CATEGORY_LABELS } from '../shared/settings';
 import { Badge, Button, IconButton, Spinner, cx } from './components';
 import {
   IconAlert,
@@ -99,7 +99,7 @@ function ToolRow({ item, compact }: { item: Extract<TimelineItem, { kind: 'tool'
           {item.title}
         </span>
         {consequential && !compact && (
-          <Badge tone={riskTone(item.risk)}>
+          <Badge tone={riskTone(item.risk)} title={item.approvedByRule ? `Allowed by your rule for ${item.approvedByRule}` : undefined}>
             <IconShield size={10} />
             {item.risk!.categories.map((c) => RISK_CATEGORY_LABELS[c].label.split(' ')[0]).join(', ')}
           </Badge>
@@ -112,6 +112,7 @@ function ToolRow({ item, compact }: { item: Extract<TimelineItem, { kind: 'tool'
         <div className="animate-in space-y-2 px-2 pb-2 pl-8 text-xs">
           {item.summary && <div className="text-muted">{item.summary}</div>}
           {item.risk && item.risk.reasons.length > 0 && <div className="text-warn">Safety: {item.risk.reasons.join(' · ')}</div>}
+          {item.approvedByRule && <div className="text-muted">Allowed without asking by your rule for {item.approvedByRule} (Settings → Approvals).</div>}
           {Object.keys(item.args).length > 0 && (
             <pre className="iaw-scroll max-h-32 overflow-auto rounded bg-surface-3/60 p-2 font-mono text-2xs text-muted">{JSON.stringify(item.args, null, 2)}</pre>
           )}
@@ -267,7 +268,7 @@ const trusted = (fn: () => void) => (e: ReactMouseEvent) => {
   fn();
 };
 
-export function ConfirmationCard({ request, onAnswer }: { request: ConfirmationRequest; onAnswer: (approved: boolean) => void }) {
+export function ConfirmationCard({ request, onAnswer }: { request: ConfirmationRequest; onAnswer: (approved: boolean, remember?: boolean) => void }) {
   const critical = request.risk.level === 'critical';
   const declineRef = useRef<HTMLButtonElement>(null);
   useEffect(() => declineRef.current?.focus({ preventScroll: true }), [request.id]);
@@ -292,6 +293,16 @@ export function ConfirmationCard({ request, onAnswer }: { request: ConfirmationR
             <Button size="sm" variant={critical ? 'danger' : 'primary'} onClick={trusted(() => onAnswer(true))} icon={<IconCheck size={14} />}>
               Approve
             </Button>
+            {request.rememberable && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={trusted(() => onAnswer(true, true))}
+                title={`Approve, and from now on allow ${request.rememberable.keys.map((k) => approvalKeyLabel(k).toLowerCase()).join(', ')} on ${request.rememberable.host} without asking. Undo in Settings → Approvals.`}
+              >
+                Always allow on {request.rememberable.host}
+              </Button>
+            )}
             <Button ref={declineRef} size="sm" variant="outline" onClick={trusted(() => onAnswer(false))} icon={<IconX size={14} />}>
               Decline
             </Button>

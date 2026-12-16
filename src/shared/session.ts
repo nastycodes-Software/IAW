@@ -1,4 +1,4 @@
-import type { RiskCategory } from './settings';
+import type { ApprovalKey, RiskCategory } from './settings';
 
 export type SessionStatus = 'idle' | 'running' | 'paused' | 'awaiting_confirmation' | 'completed' | 'failed' | 'cancelled';
 
@@ -42,6 +42,8 @@ export type TimelineItem =
       args: Record<string, unknown>;
       status: ToolStatus;
       risk?: RiskAssessment;
+      /** Set when a remembered approval for this site let the action run without asking. */
+      approvedByRule?: string;
       /** Short, human readable outcome. */
       summary?: string;
       /** Full (truncated) tool output shown on expand. */
@@ -59,6 +61,15 @@ export interface ConfirmationRequest {
   target?: string;
   risk: RiskAssessment;
   args: Record<string, unknown>;
+  /** Set when the user may answer "always allow on this site". */
+  rememberable?: { host: string; keys: ApprovalKey[] };
+}
+
+/** The user's answer to a confirmation request. */
+export interface ConfirmationAnswer {
+  approved: boolean;
+  /** Remember the approval for the request's site and categories. */
+  remember?: boolean;
 }
 
 export interface SessionSummary {

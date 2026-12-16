@@ -275,7 +275,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
               {session.pendingConfirmation && (
                 <ConfirmationCard
                   request={session.pendingConfirmation}
-                  onAnswer={(approved) => client.send({ type: 'confirm', sessionId: session.id, requestId: session.pendingConfirmation!.id, approved })}
+                  onAnswer={(approved, remember) => client.send({ type: 'confirm', sessionId: session.id, requestId: session.pendingConfirmation!.id, approved, remember })}
                 />
               )}
             </div>

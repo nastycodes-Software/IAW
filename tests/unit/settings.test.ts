@@ -34,6 +34,25 @@ describe('settings', () => {
     expect(p({ dailyTokenBudget: '1000' }).dailyTokenBudget).toBeUndefined();
   });
 
+  it('keeps remembered approvals valid, unique and never for locked categories', () => {
+    const s = normalizeSettings({
+      agent: {
+        siteApprovals: [
+          { host: 'www.Mail.example.com', key: 'send', createdAt: 5 },
+          { host: 'mail.example.com', key: 'send', createdAt: 6 },
+          { host: 'shop.example', key: 'purchase' },
+          { host: 'a.example', key: 'action' },
+          { host: '', key: 'send' },
+          'junk',
+        ],
+      },
+    });
+    expect(s.agent.siteApprovals).toEqual([
+      { host: 'mail.example.com', key: 'send', createdAt: 5 },
+      { host: 'a.example', key: 'action', createdAt: 0 },
+    ]);
+  });
+
   it('refuses hotkeys without a modifier', () => {
     expect(normalizeSettings({ shortcuts: { invoke: { key: 'a' } } }).shortcuts.invoke).toEqual(DEFAULT_SETTINGS.shortcuts.invoke);
   });

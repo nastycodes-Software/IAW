@@ -1,10 +1,11 @@
 import { isAbortError } from '../providers/http';
 import type { ChatMessage, ContentPart, ModelClient, ToolCall, ToolSpec } from '../providers/types';
-import type { ConfirmationRequest, InvocationContext, PlanStep, SessionEvent, SessionStatus, TimelineItem } from '../shared/session';
+import type { ConfirmationAnswer, ConfirmationRequest, InvocationContext, PlanStep, SessionEvent, SessionStatus, TimelineItem } from '../shared/session';
+import type { ApprovalKey, RiskCategory } from '../shared/settings';
 import type { ToolPreflight, ToolResult } from '../shared/tools';
 import { prepareMessages } from './context';
 import { wrapUntrusted } from './injection';
-import { classifyToolCall, decide, type PolicyConfig, validateNavigationUrl } from './policy';
+import { approvalHost, classifyToolCall, decide, rememberableApproval, type PolicyConfig, validateNavigationUrl } from './policy';
 import { buildSystemPrompt, buildUserTurn } from './prompt';
 import { ACTION_TOOLS, AGENT_TOOLS, BROWSER_TOOLS, NAVIGATION_TOOLS, PAGE_TOOLS, SCREENSHOT_TOOL, toolTitle } from './toolDefs';
 
@@ -31,6 +32,22 @@ export interface AgentConfig {
   taskTokenBudget?: number;
 }
 
+/** Remembered "always allow on this site" approvals. */
+export interface ApprovalStore {
+  covers(host: string, keys: ApprovalKey[]): Promise<boolean>;
+  remember(host: string, keys: ApprovalKey[]): Promise<void>;
+}
+
+/** A permission decision, for the audit log. */
+export interface AuditEvent {
+  host: string;
+  tool: string;
+  title: string;
+  categories: RiskCategory[];
+  decision: 'approved' | 'declined' | 'remembered' | 'allowed' | 'blocked';
+  rememberedNow?: boolean;
+}
+
 /** A shared token allowance across runs (e.g. a provider's daily budget). */
 export interface TokenAllowance {
   /** A message explaining why no more model calls are allowed, or null. */
@@ -43,9 +60,11 @@ export interface AgentDeps {
   tools: ToolHost;
   config: AgentConfig;
   emit: (event: SessionEvent) => void;
-  /** Resolves true when the user approves. Must reject/resolve false on abort. */
-  confirm: (request: ConfirmationRequest, signal: AbortSignal) => Promise<boolean>;
+  /** Resolves with the user's answer (true = approved). Must reject/resolve false on abort. */
+  confirm: (request: ConfirmationRequest, signal: AbortSignal) => Promise<boolean | ConfirmationAnswer>;
   allowance?: TokenAllowance;
+  approvals?: ApprovalStore;
+  audit?: (event: AuditEvent) => void;
   nonce?: string;
   idGen?: () => string;
   now?: () => number;
@@ -413,13 +432,22 @@ export class AgentRuntime {
     const risk = classifyToolCall({ tool: call.name, args: call.arguments, preflight, knownHosts: this.knownHosts });
     if (risk.level !== 'none') update({ risk });
     const decision = decide(call.name, risk, this.deps.config.policy);
+    const audit = (d: AuditEvent['decision'], rememberedNow?: boolean) =>
+      this.deps.audit?.({ host: approvalHost(preflight?.pageUrl) ?? '', tool: call.name, title: item.title, categories: risk.categories, decision: d, ...(rememberedNow ? { rememberedNow } : {}) });
 
     if (decision.kind === 'deny') {
       update({ status: 'denied', summary: decision.reason });
+      audit('blocked');
       this.pushToolResult(call, `Blocked by policy: ${decision.reason}`, true);
       return true;
     }
-    if (decision.kind === 'confirm') {
+    if (decision.kind === 'allow' && risk.categories.length > 0) audit('allowed');
+    const remember = decision.kind === 'confirm' && this.deps.approvals ? rememberableApproval(risk, preflight?.pageUrl) : null;
+    if (remember && (await this.deps.approvals!.covers(remember.host, remember.keys))) {
+      // The user chose "always allow" for this kind of action on this site.
+      update({ approvedByRule: remember.host });
+      audit('remembered');
+    } else if (decision.kind === 'confirm') {
       update({ status: 'awaiting_confirmation' });
       const request: ConfirmationRequest = {
         id: this.id(),
@@ -429,18 +457,23 @@ export class AgentRuntime {
         target: preflight?.target,
         risk,
         args: call.arguments,
+        ...(remember ? { rememberable: remember } : {}),
       };
       this.deps.emit({ type: 'confirmation', request });
       this.setStatus('awaiting_confirmation');
-      let approved = false;
+      let answer: ConfirmationAnswer = { approved: false };
       try {
-        approved = await this.deps.confirm(request, signal);
+        const raw = await this.deps.confirm(request, signal);
+        answer = typeof raw === 'boolean' ? { approved: raw } : raw;
       } finally {
         this.deps.emit({ type: 'confirmation', request: null });
       }
       if (signal.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
       this.setStatus(this.pauseGate ? 'paused' : 'running');
-      if (!approved) {
+      const rememberNow = answer.approved && answer.remember === true && remember !== null;
+      if (rememberNow) await this.deps.approvals!.remember(remember.host, remember.keys).catch(() => undefined);
+      audit(answer.approved ? 'approved' : 'declined', rememberNow);
+      if (!answer.approved) {
         update({ status: 'denied', summary: 'Declined by you' });
         this.pushToolResult(call, 'The user declined this action. Do not retry it or work around it. Ask the user how to proceed, or finish with what you have.', true);
         return false;

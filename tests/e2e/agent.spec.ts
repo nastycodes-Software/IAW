@@ -167,6 +167,44 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     expect(apply).toContain('This ran inside an iframe');
   });
 
+  test('"Always allow on" remembers an approval per site, shows it with the audit log, and can be revoked', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const run = async () => {
+      const page = await context.newPage();
+      await page.goto(`${server.url}/form.html`);
+      const ws = await openWorkspace(page, extensionId, await tabIdOf(sw, page));
+      await ws.getByLabel('Instruction').fill('Please complete the signup form for me');
+      await ws.getByLabel('Instruction').press('Enter');
+      return { page, ws };
+    };
+
+    const first = await run();
+    await expect(first.ws.getByRole('alertdialog', { name: 'Approve action' })).toBeVisible({ timeout: 20_000 });
+    await first.ws.getByRole('button', { name: 'Always allow on 127.0.0.1' }).click();
+    await expect(first.ws.getByText(/Submitted\. The page confirms/).first()).toBeVisible({ timeout: 20_000 });
+    const rules = () => sw.evaluate(async () => ((await chrome.storage.local.get('settings')).settings as { agent: { siteApprovals: { host: string; key: string }[] } }).agent.siteApprovals);
+    expect((await rules()).map((r) => `${r.host} ${r.key}`)).toEqual(['127.0.0.1 submit']);
+
+    // Same kind of action on the same site: no question this time. (Close the first tab: tabs are found by URL.)
+    await first.ws.close();
+    await first.page.close();
+    const second = await run();
+    await expect(second.ws.getByText(/Submitted\. The page confirms/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(second.ws.getByRole('alertdialog')).toHaveCount(0);
+    expect(await second.page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toBeTruthy();
+
+    // Settings → Approvals lists the rule and the decisions; removing the rule asks again next time.
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${extensionId}/options/index.html#approvals`);
+    const log = options.getByRole('table', { name: 'Audit log' });
+    await expect(log.getByRole('row').filter({ hasText: 'Allowed by your rule' })).toHaveCount(1);
+    await expect(log.getByRole('row').filter({ hasText: 'Approved by you' })).toContainText('and set “Always allow”');
+    await expect(log.getByRole('row').filter({ hasText: 'Allowed by your rule' })).toContainText('Click button "Create account"');
+    await options.getByRole('button', { name: 'Remove' }).click();
+    await expect.poll(rules).toEqual([]);
+    await expect(options.getByText(/None yet/)).toBeVisible();
+  });
+
   test('token budgets: a used-up daily budget stops the task before any model call, a task budget stops a run', async ({ context, sw, server, extensionId }) => {
     const today = new Date();
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;

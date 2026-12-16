@@ -77,6 +77,10 @@ Detection is heuristic. The hard boundary is the policy below: an injection can 
 
 Signals can only *raise* caution. Search forms are exempt from `submit`, so searching never asks.
 
+**Remembered approvals.** When the user chooses *Always allow on {host}* on an approval card, IAW stores a rule for each risk category of that action on that hostname. A later action that would ask runs without asking if rules cover all of its categories on the page's host. Critical actions (purchases, payments, credentials) are never remembered. The host comes from the page URL of the target frame, never from the model. See [ADR 0013](../adr/0013-remembered-site-approvals-and-audit-log.md).
+
+**Audit log.** Approvals, declines, rule-based approvals, policy blocks, and consequential actions allowed without asking are logged to the extension's IndexedDB. The log is shown under *Settings → Approvals* and pruned with the history.
+
 ## Browser permissions
 
 | Permission | Purpose |
@@ -105,7 +109,7 @@ With the optional `debugger` permission, IAW sends clicks, text and keys as real
 
 - No telemetry. The only network traffic goes to the configured provider and the pages the agent opens.
 - What is sent to the model can be limited under *Privacy & context*: page context, selection, target element, and form-value redaction.
-- History is local (IndexedDB), pruned by age and count, and stored without screenshots.
+- History is local (IndexedDB), pruned by age and count, and stored without screenshots. The audit log of permission decisions follows the same retention.
 
 ## Known limitations
 

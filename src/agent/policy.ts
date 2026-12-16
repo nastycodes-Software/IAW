@@ -1,5 +1,5 @@
 import type { RiskAssessment, RiskLevel } from '../shared/session';
-import type { Autonomy, RiskCategory } from '../shared/settings';
+import { RISK_CATEGORY_LABELS, type ApprovalKey, type Autonomy, type RiskCategory, type SiteApproval } from '../shared/settings';
 import type { ElementFacts, ToolPreflight } from '../shared/tools';
 import { ACTION_TOOLS, NAVIGATION_TOOLS } from './toolDefs';
 
@@ -143,6 +143,28 @@ export function decide(tool: string, risk: RiskAssessment, cfg: PolicyConfig): P
   if (cfg.autonomy === 'autonomous') return { kind: 'allow' };
   if (needs.length > 0) return { kind: 'confirm', reason: risk.reasons.join('; ') };
   return { kind: 'allow' };
+}
+
+/** Site key for remembered approvals: the hostname without "www.". */
+export const approvalHost = (url: string | undefined): string | null => (url ? hostOf(url) : null);
+
+/**
+ * What an "always allow on this site" answer would cover for this action, or
+ * null when it cannot be remembered: critical actions (purchases, payments,
+ * credentials) always ask, and so do pages without a host.
+ */
+export function rememberableApproval(risk: RiskAssessment, pageUrl: string | undefined): { host: string; keys: ApprovalKey[] } | null {
+  if (risk.level === 'critical') return null;
+  if (risk.categories.some((c) => RISK_CATEGORY_LABELS[c].locked)) return null;
+  const host = approvalHost(pageUrl);
+  if (!host) return null;
+  const keys: ApprovalKey[] = risk.categories.length ? (risk.categories as ApprovalKey[]) : ['action'];
+  return { host, keys };
+}
+
+/** Whether remembered approvals cover every key of an action on a host. */
+export function approvalsCover(rules: SiteApproval[], host: string, keys: ApprovalKey[]): boolean {
+  return keys.length > 0 && keys.every((k) => rules.some((r) => r.host === host && r.key === k));
 }
 
 export function validateNavigationUrl(url: string): string | null {

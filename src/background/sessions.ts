@@ -9,12 +9,15 @@ import {
   createSessionState,
   isActive,
   summarize,
+  type ConfirmationAnswer,
   type InvocationContext,
   type SessionEvent,
   type SessionState,
   type SessionSummary,
 } from '../shared/session';
-import { loadSettings } from '../platform/settingsStore';
+import { loadSettings, updateSettings } from '../platform/settingsStore';
+import { audit } from '../platform/audit';
+import { approvalsCover } from '../agent/policy';
 import { secrets } from '../platform/secrets';
 import { history, type StoredSession } from '../platform/history';
 import { dailyAllowance } from '../platform/usage';
@@ -27,7 +30,7 @@ interface LiveSession {
   runtime: AgentRuntime | null;
   /** The tabs the task works in (created with the runtime). */
   tools?: TabToolHost;
-  pendingConfirm: { id: string; resolve: (approved: boolean) => void } | null;
+  pendingConfirm: { id: string; resolve: (answer: ConfirmationAnswer) => void } | null;
   persistTimer?: ReturnType<typeof setTimeout>;
   /** Set when the task was deleted: pending writes must not bring it back. */
   discarded?: boolean;
@@ -243,7 +246,7 @@ export class SessionManager {
         break;
       case 'cancel':
         if (live.pendingConfirm) {
-          live.pendingConfirm.resolve(false);
+          live.pendingConfirm.resolve({ approved: false });
           live.pendingConfirm = null;
         }
         rt?.cancel();
@@ -263,10 +266,10 @@ export class SessionManager {
     }
   }
 
-  confirm(sessionId: string, requestId: string, approved: boolean) {
+  confirm(sessionId: string, requestId: string, approved: boolean, remember = false) {
     const live = this.sessions.get(sessionId);
     if (live?.pendingConfirm?.id === requestId) {
-      live.pendingConfirm.resolve(approved);
+      live.pendingConfirm.resolve({ approved, remember });
       live.pendingConfirm = null;
     }
   }
@@ -380,6 +383,15 @@ export class SessionManager {
         client,
         tools: live.tools,
         allowance: dailyAllowance(provider.id, provider.name, provider.params.dailyTokenBudget),
+        approvals: {
+          covers: async (host, keys) => approvalsCover((await loadSettings()).agent.siteApprovals, host, keys),
+          remember: async (host, keys) => {
+            await updateSettings((s) => {
+              for (const key of keys) if (!s.agent.siteApprovals.some((r) => r.host === host && r.key === key)) s.agent.siteApprovals.push({ host, key, createdAt: Date.now() });
+            });
+          },
+        },
+        audit: (e) => void audit.add({ ...e, at: Date.now(), sessionId, sessionTitle: live.state.title }).catch((err: unknown) => log.warn('audit failed', err)),
         config: {
           model: provider.defaultModel,
           temperature: provider.params.temperature,
@@ -396,9 +408,9 @@ export class SessionManager {
         },
         emit: (e) => this.applyEvent(live, e),
         confirm: (request, signal) =>
-          new Promise<boolean>((resolve) => {
+          new Promise<ConfirmationAnswer>((resolve) => {
             live.pendingConfirm = { id: request.id, resolve };
-            signal.addEventListener('abort', () => resolve(false), { once: true });
+            signal.addEventListener('abort', () => resolve({ approved: false }), { once: true });
             // Make sure the user sees the request even if no IAW UI is open.
             if (!this.hasViewer(live) && live.state.tabId !== null) void this.notifyTab(live.state.tabId, { type: 'iaw.invoke', source: 'action' });
           }),

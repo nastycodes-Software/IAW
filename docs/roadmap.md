@@ -37,6 +37,7 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 | Capability | Status | Evidence |
 | --- | --- | --- |
 | Approval for consequential actions (approve and decline) | ✅ | `agent.spec.ts`, `agent.test.ts` |
+| Per-site remembered approvals (never for critical actions), with an audit log | ✅ | `agent.spec.ts`, `agent.test.ts`, `settings.test.ts` |
 | Prompt-injection envelope, detection, forged-tag neutralisation | ✅ | `agent.spec.ts`, `agent.test.ts` |
 | Keys isolated from page contexts | ✅ | By construction (ADR 0002); the storage module refuses non-extension origins |
 
@@ -66,6 +67,5 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
-| 2 | Export and import of settings (without keys) and transcripts | Backup and sharing |
-| 3 | UI localisation (starting with German) | Risk keywords already cover English and German |
+| 1 | Export and import of settings (without keys) and transcripts | Backup and sharing |
+| 2 | UI localisation (starting with German) | Risk keywords already cover English and German |

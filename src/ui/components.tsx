@@ -115,8 +115,8 @@ const TONES: Record<Tone, string> = {
   info: 'border-info/40 bg-info/10 text-info',
 };
 
-export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cx('inline-flex h-5 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-medium uppercase tracking-wide', TONES[tone], className)}>{children}</span>;
+export function Badge({ tone = 'neutral', children, className, title }: { tone?: Tone; children: ReactNode; className?: string; title?: string }) {
+  return <span title={title} className={cx('inline-flex h-5 items-center gap-1 rounded-full border px-2 font-mono text-[10px] font-medium uppercase tracking-wide', TONES[tone], className)}>{children}</span>;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {

@@ -26,6 +26,23 @@ export const RISK_CATEGORY_LABELS: Record<RiskCategory, { label: string; descrip
   external_navigation: { label: 'Leaving the site with data', description: 'Navigating to another site with query parameters.' },
 };
 
+/**
+ * What a remembered approval covers: a risk category, or "action" for
+ * actions without one (asked only under "confirm every action").
+ */
+export type ApprovalKey = Exclude<RiskCategory, 'purchase' | 'payment' | 'credentials'> | 'action';
+export const APPROVAL_KEYS: ApprovalKey[] = ['submit', 'send', 'delete', 'account', 'external_navigation', 'action'];
+
+export const approvalKeyLabel = (k: ApprovalKey): string => (k === 'action' ? 'Other actions' : RISK_CATEGORY_LABELS[k].label);
+
+/** An approval the user chose to remember for a site ("Always allow on …"). */
+export interface SiteApproval {
+  /** Hostname without "www.". */
+  host: string;
+  key: ApprovalKey;
+  createdAt: number;
+}
+
 export interface Hotkey {
   key: string;
   alt: boolean;
@@ -54,6 +71,8 @@ export interface Settings {
      * permission; falls back to synthetic events when it is unavailable.
      */
     trustedInput: boolean;
+    /** Remembered approvals; never for purchases, payments or credentials. */
+    siteApprovals: SiteApproval[];
   };
   shortcuts: {
     enabled: boolean;
@@ -107,6 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
     customInstructions: '',
     allowScreenshots: true,
     trustedInput: false,
+    siteApprovals: [],
   },
   shortcuts: {
     enabled: true,
@@ -170,6 +190,20 @@ function normalizeProvider(raw: unknown): ProviderConfig | null {
   };
 }
 
+function normalizeApprovals(raw: unknown): SiteApproval[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: SiteApproval[] = [];
+  for (const r of raw) {
+    if (!isObj(r) || !isStr(r.host) || !(APPROVAL_KEYS as unknown[]).includes(r.key)) continue;
+    const host = r.host.trim().toLowerCase().replace(/^www\./, '');
+    if (!host || seen.has(`${host} ${String(r.key)}`)) continue;
+    seen.add(`${host} ${String(r.key)}`);
+    out.push({ host, key: r.key as ApprovalKey, createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0 });
+  }
+  return out.slice(0, 500);
+}
+
 function normalizeHotkey(raw: unknown, fallback: Hotkey): Hotkey {
   if (!isObj(raw) || !isStr(raw.key) || !raw.key) return fallback;
   const hk = { key: raw.key, alt: raw.alt === true, ctrl: raw.ctrl === true, shift: raw.shift === true, meta: raw.meta === true };
@@ -207,6 +241,7 @@ export function normalizeSettings(raw: unknown): Settings {
       customInstructions: pick(agent.customInstructions, isStr, '').slice(0, 4000),
       allowScreenshots: pick(agent.allowScreenshots, isBool, d.agent.allowScreenshots),
       trustedInput: pick(agent.trustedInput, isBool, d.agent.trustedInput),
+      siteApprovals: normalizeApprovals(agent.siteApprovals),
     },
     shortcuts: {
       enabled: pick(shortcuts.enabled, isBool, d.shortcuts.enabled),

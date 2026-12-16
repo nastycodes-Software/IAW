@@ -54,7 +54,11 @@ Some actions have consequences. IAW pauses before such an action and shows what 
 | Confirm consequential actions (default) | Only the risk categories you have enabled need approval. |
 | Autonomous | Acts without asking, **except** for purchases, payments and credentials, which always need approval. |
 
-The risk categories are: submitting forms, sending messages, purchases, payments, deleting data, account changes, credentials, and leaving the site with data. Purchases, payments and credentials are locked on. How IAW classifies actions is described in the [Security model](../architecture/security.md#permission-policy).
+The risk categories are: submitting forms, sending messages, purchases, payments, deleting data, account changes, credentials, and leaving the site with data. Purchases, payments and credentials are locked on.
+
+**Always allow on a site.** For routines you trust, choose **Always allow on *site*** instead of *Approve*. IAW then stops asking for that kind of action on that site, for example for submitting forms on `intranet.example.com`. Each kind is remembered separately, so allowing form submissions does not allow deleting data. Purchases, payments and credentials always ask. A step allowed by a rule shows a note when you expand it in the timeline.
+
+**Settings → Approvals** lists the sites and kinds you allowed. Remove one kind (×) or a whole site. Below the list, the audit log shows each decision: what you approved or declined, what a rule allowed, what was blocked, and consequential actions that needed no approval. The log is kept as long as the task history. How IAW classifies actions is described in the [Security model](../architecture/security.md#permission-policy).
 
 ## Settings
 
