@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "IAW – Interactive AI Worker",
+  "name": "__MSG_name__",
   "short_name": "IAW",
-  "description": "Invoke an AI worker anywhere on the web. It understands the page, plans, acts and verifies – with your provider of choice.",
+  "description": "__MSG_description__",
+  "default_locale": "en",
   "version": "0.0.0",
   "minimum_chrome_version": "120",
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
-  "action": { "default_title": "IAW – Interactive AI Worker", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } },
+  "action": { "default_title": "__MSG_name__", "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" } },
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "workspace/index.html" },
   "options_page": "options/index.html",
@@ -18,7 +19,7 @@
     { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": false }
   ],
   "commands": {
-    "invoke": { "suggested_key": { "default": "Alt+Shift+I" }, "description": "Invoke IAW at the cursor" },
-    "open-workspace": { "suggested_key": { "default": "Alt+Shift+W" }, "description": "Open the IAW workspace" }
+    "invoke": { "suggested_key": { "default": "Alt+Shift+I" }, "description": "__MSG_commandInvoke__" },
+    "open-workspace": { "suggested_key": { "default": "Alt+Shift+W" }, "description": "__MSG_commandOpenWorkspace__" }
   }
 }

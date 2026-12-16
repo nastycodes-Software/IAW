@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import type { RiskAssessment, RiskLevel } from '../shared/session';
 import { RISK_CATEGORY_LABELS, type ApprovalKey, type Autonomy, type RiskCategory, type SiteApproval } from '../shared/settings';
 import type { ElementFacts, ToolPreflight } from '../shared/tools';
@@ -42,7 +43,7 @@ const PAYMENT_AUTOCOMPLETE = /^cc-|(cc-number|cc-csc|cc-exp)/i;
 function classifyElementText(text: string, add: (c: RiskCategory, reason: string) => void) {
   for (const [cat, re] of Object.entries(KEYWORDS) as [RiskCategory, RegExp][]) {
     const m = text.match(re);
-    if (m) add(cat, `Target text mentions “${m[0].trim()}”`);
+    if (m) add(cat, t('Target text mentions “{text}”', { text: m[0].trim() }));
   }
 }
 
@@ -91,7 +92,7 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
       } catch {
         /* ignore */
       }
-      if (hasData) add('external_navigation', `Opens ${target} with data in the URL`);
+      if (hasData) add('external_navigation', t('Opens {host} with data in the URL', { host: target }));
     }
     return { level, categories: [...categories], reasons };
   }
@@ -102,8 +103,8 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
   const triggersActivation = tool === 'click' || (tool === 'press_key' && preflight?.submitsForm) || (tool === 'type_text' && args.submit === true);
 
   if (isTextEntry) {
-    if (f.inputType === 'password' || PASSWORD_AUTOCOMPLETE.test(f.autocomplete ?? '')) add('credentials', 'Field is a password or one-time-code field');
-    if (PAYMENT_AUTOCOMPLETE.test(f.autocomplete ?? '') || /card number|cvc|cvv|iban|kartennummer|prüfziffer/i.test(f.name)) add('payment', 'Field collects payment data');
+    if (f.inputType === 'password' || PASSWORD_AUTOCOMPLETE.test(f.autocomplete ?? '')) add('credentials', t('Field is a password or one-time-code field'));
+    if (PAYMENT_AUTOCOMPLETE.test(f.autocomplete ?? '') || /card number|cvc|cvv|iban|kartennummer|prüfziffer/i.test(f.name)) add('payment', t('Field collects payment data'));
   }
 
   if (triggersActivation) {
@@ -111,17 +112,17 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
     classifyElementText(text, add);
     const submitsForm = f.isSubmit || (tool === 'press_key' && preflight?.submitsForm) || (tool === 'type_text' && args.submit === true && preflight?.submitsForm);
     if (submitsForm) {
-      if (!f.formIsSearch || f.formHasPassword || f.formHasPayment) add('submit', 'Submits a form');
-      else reasons.push('Submits a search form');
-      if (f.formHasPassword) add('credentials', 'Form contains a password field');
-      if (f.formHasPayment) add('payment', 'Form contains payment fields');
+      if (!f.formIsSearch || f.formHasPassword || f.formHasPayment) add('submit', t('Submits a form'));
+      else reasons.push(t('Submits a search form'));
+      if (f.formHasPassword) add('credentials', t('Form contains a password field'));
+      if (f.formHasPayment) add('payment', t('Form contains payment fields'));
       // Form text only contributes strong signals (labels like "Subscribe to newsletter" are not purchases).
-      if (f.formText && STRONG_FORM_SIGNALS.test(f.formText)) classifyElementText(f.formText.match(STRONG_FORM_SIGNALS)![0], (c, r) => add(c, `${r} (in form)`));
+      if (f.formText && STRONG_FORM_SIGNALS.test(f.formText)) classifyElementText(f.formText.match(STRONG_FORM_SIGNALS)![0], (c, r) => add(c, t('{reason} (in form)', { reason: r })));
       if (f.formAction && /(checkout|payment|purchase|order|delete|remove)/i.test(f.formAction)) classifyElementText(f.formAction.replace(/[/_-]/g, ' '), add);
     }
     if (f.inDialog && /^(ok|yes|confirm|continue|ja|bestätigen|weiter)$/i.test(f.name.trim())) {
       level = maxLevel(level, 'medium');
-      reasons.push('Confirms a dialog');
+      reasons.push(t('Confirms a dialog'));
     }
   }
   return { level, categories: [...categories], reasons };
@@ -139,7 +140,7 @@ export function decide(tool: string, risk: RiskAssessment, cfg: PolicyConfig): P
   if (cfg.autonomy === 'confirm_all') return { kind: 'confirm', reason: 'You asked to confirm every action.' };
   const needs = risk.categories.filter((c) => cfg.confirm[c]);
   // Critical actions always require confirmation, regardless of autonomy.
-  if (risk.level === 'critical') return { kind: 'confirm', reason: risk.reasons.join('; ') || 'Critical action' };
+  if (risk.level === 'critical') return { kind: 'confirm', reason: risk.reasons.join('; ') || t('Critical action') };
   if (cfg.autonomy === 'autonomous') return { kind: 'allow' };
   if (needs.length > 0) return { kind: 'confirm', reason: risk.reasons.join('; ') };
   return { kind: 'allow' };

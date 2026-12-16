@@ -17,5 +17,6 @@ An ADR captures a significant decision that is hard to reverse: its context, the
 | [0011](0011-tab-qualified-refs-and-task-tab-groups.md) | Qualify refs with their tab, group a task's tabs | Accepted |
 | [0012](0012-cache-friendly-context-and-token-budgets.md) | Keep the prompt prefix stable for caching, and budget tokens per provider | Accepted |
 | [0013](0013-remembered-site-approvals-and-audit-log.md) | Remember approvals per site and category, and log every permission decision | Accepted |
+| [0014](0014-gettext-style-ui-localisation.md) | Localise the interface with English source strings as keys | Accepted |
 
 New ADRs start from the [template](template.md). Number them sequentially.

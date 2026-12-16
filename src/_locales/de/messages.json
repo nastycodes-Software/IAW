@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "IAW – Interactive AI Worker"
+  },
+  "description": {
+    "message": "Ruf überall im Web einen KI-Assistenten auf. Er versteht die Seite, plant, handelt und prüft das Ergebnis – mit dem Anbieter deiner Wahl."
+  },
+  "commandInvoke": {
+    "message": "IAW am Cursor aufrufen"
+  },
+  "commandOpenWorkspace": {
+    "message": "IAW-Arbeitsbereich öffnen"
+  }
+}

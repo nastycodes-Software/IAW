@@ -60,6 +60,7 @@ Module boundaries and the build outputs are described in the [Architecture overv
 - Design tokens are CSS variables on `.iaw-root`, switched with `data-theme`, `data-accent` and `data-reduced-motion`.
 - Every animation is CSS and honours reduced motion ([ADR 0006](../adr/0006-no-animation-or-3d-libraries.md)).
 - Accessibility: real buttons, labels, `aria-*` on custom controls, visible focus, full keyboard operation.
+- User-facing text is written in English and wrapped in `t('…')` (or `tn(n, one, other)` for plurals, `tr()` for React nodes in placeholders, `msg()` for constants that are translated where they are shown). The English text is the key into `src/shared/locales/de.ts`. `tests/unit/i18n.test.ts` fails if a wrapped string has no German entry, if placeholders differ, or if the dictionary has unused keys. Text sent to the model is never wrapped. Manifest texts live in `src/_locales/`. See [ADR 0014](../adr/0014-gettext-style-ui-localisation.md).
 
 **Security**
 - Never read secrets from a content-script context.

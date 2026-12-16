@@ -1,3 +1,4 @@
+import { t, tn } from '../shared/i18n';
 import type { ToolHost } from '../agent/runtime';
 import { ACTION_TOOLS } from '../agent/toolDefs';
 import type { ContentRequest } from '../shared/messages';
@@ -172,7 +173,7 @@ async function pageSummary(tabId: number): Promise<string> {
 
 async function captureScreenshot(tabId: number): Promise<ToolResult> {
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.active) return { ok: false, output: 'Cannot take a screenshot: the tab is not visible. Ask the user to switch to it.', summary: 'Tab not visible' };
+  if (!tab.active) return { ok: false, output: 'Cannot take a screenshot: the tab is not visible. Ask the user to switch to it.', summary: t('Tab not visible') };
   const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 70 });
   let data = dataUrl.slice(dataUrl.indexOf(',') + 1);
   // Downscale large captures to keep requests small.
@@ -192,7 +193,7 @@ async function captureScreenshot(tabId: number): Promise<ToolResult> {
   } catch (err) {
     log.debug('screenshot downscale failed', err);
   }
-  return { ok: true, output: `Screenshot of the visible viewport.\n${await pageSummary(tabId)}`, summary: 'Captured viewport', image: { mediaType: 'image/jpeg', data } };
+  return { ok: true, output: `Screenshot of the visible viewport.\n${await pageSummary(tabId)}`, summary: t('Captured viewport'), image: { mediaType: 'image/jpeg', data } };
 }
 
 /** A tab the task works in. `key` is the model-facing handle ("t1", "t2", …). */
@@ -385,13 +386,13 @@ export class TabToolHost implements ToolHost {
     }
     if (lines.length === 0) return res.result;
     const shown = lines.slice(0, MAX_FIND_MATCHES);
-    return { ok: true, output: shown.join('\n'), summary: `${shown.length} match${shown.length === 1 ? '' : 'es'}` };
+    return { ok: true, output: shown.join('\n'), summary: tn(shown.length, '{n} match', '{n} matches') };
   }
 
   // ---------- tabs ----------
 
   private async openTab(url: string): Promise<ToolResult> {
-    if (this.tabs.length >= MAX_TASK_TABS) return { ok: false, output: `This task already has ${MAX_TASK_TABS} tabs. Close one with close_tab first.`, summary: 'Too many tabs' };
+    if (this.tabs.length >= MAX_TASK_TABS) return { ok: false, output: `This task already has ${MAX_TASK_TABS} tabs. Close one with close_tab first.`, summary: t('Too many tabs') };
     const home = await chrome.tabs.get(this.homeTabId);
     const last = await chrome.tabs.get(this.tabs.at(-1)!.id).catch(() => home);
     const created = await chrome.tabs.create({ url, active: false, windowId: home.windowId, index: last.index + 1, openerTabId: home.id });
@@ -406,7 +407,7 @@ export class TabToolHost implements ToolHost {
     return {
       ok: true,
       output: `Opened tab ${tabLabel(key)} in the background; it is now the current tab.\n${await this.summary(tab)}`,
-      summary: `Opened ${tabLabel(key)}: ${hostOf(loaded.url ?? url)}`,
+      summary: t('Opened {tab}: {host}', { tab: tabLabel(key), host: hostOf(loaded.url ?? url) }),
       navigated: true,
     };
   }
@@ -442,7 +443,7 @@ export class TabToolHost implements ToolHost {
       }
       lines.push(`${tabLabel(t.key)}${t.key === this.current ? ' (current)' : ''}${t.key === 1 ? ' (where the task started)' : ''}: ${info.title ?? ''} – ${info.url ?? ''}`);
     }
-    return { ok: true, output: lines.join('\n'), summary: `${lines.length} tab${lines.length === 1 ? '' : 's'}` };
+    return { ok: true, output: lines.join('\n'), summary: tn(lines.length, '{n} tab', '{n} tabs') };
   }
 
   private async switchTab(args: Record<string, unknown>): Promise<ToolResult> {
@@ -455,17 +456,17 @@ export class TabToolHost implements ToolHost {
     });
     this.current = key;
     this.changed();
-    return { ok: true, output: `Tab ${tabLabel(key)} is now the current tab. Observe it before acting.\n${await this.summary(tab)}`, summary: `Switched to ${tabLabel(key)}` };
+    return { ok: true, output: `Tab ${tabLabel(key)} is now the current tab. Observe it before acting.\n${await this.summary(tab)}`, summary: t('Switched to {tab}', { tab: tabLabel(key) }) };
   }
 
   private async closeTab(args: Record<string, unknown>): Promise<ToolResult> {
     const key = parseTabKey(args.tab);
     if (key === undefined) throw new ToolInputError('Missing or invalid "tab", e.g. "t2".');
-    if (key === 1) return { ok: false, output: 'Tab t1 is where the task started; IAW does not close it.', summary: 'Cannot close t1' };
+    if (key === 1) return { ok: false, output: 'Tab t1 is where the task started; IAW does not close it.', summary: t('Cannot close t1') };
     const tab = this.tab(key);
     await chrome.tabs.remove(tab.id).catch(() => undefined);
     this.forgetTab(tab.id);
-    return { ok: true, output: `Closed tab ${tabLabel(key)}. The current tab is ${tabLabel(this.current)}.`, summary: `Closed ${tabLabel(key)}` };
+    return { ok: true, output: `Closed tab ${tabLabel(key)}. The current tab is ${tabLabel(this.current)}.`, summary: t('Closed {tab}', { tab: tabLabel(key) }) };
   }
 
   // ---------- ToolHost ----------
@@ -514,15 +515,15 @@ export class TabToolHost implements ToolHost {
         await chrome.tabs.update(tab.id, { url });
         const loaded = await waitForTabLoad(tab.id);
         if (isScriptableUrl(loaded.url)) await ensureContentScript(tab.id).catch(() => undefined);
-        return { ok: true, output: `Navigation finished.\n${await this.summary(tab)}`, summary: `Opened ${hostOf(loaded.url ?? url)}`, navigated: true };
+        return { ok: true, output: `Navigation finished.\n${await this.summary(tab)}`, summary: t('Opened {host}', { host: hostOf(loaded.url ?? url) }), navigated: true };
       }
       case 'go_back': {
         const before = (await chrome.tabs.get(tab.id)).url;
         await chrome.tabs.goBack(tab.id).catch(() => undefined);
         const loaded = await waitForTabLoad(tab.id);
-        if (loaded.url === before) return { ok: false, output: 'Could not go back – there is no previous page in this tab.', summary: 'No history' };
+        if (loaded.url === before) return { ok: false, output: 'Could not go back – there is no previous page in this tab.', summary: t('No history') };
         await ensureContentScript(tab.id).catch(() => undefined);
-        return { ok: true, output: `Went back.\n${await this.summary(tab)}`, summary: 'Went back', navigated: true };
+        return { ok: true, output: `Went back.\n${await this.summary(tab)}`, summary: t('Went back'), navigated: true };
       }
       case 'screenshot':
         return captureScreenshot(tab.id);
@@ -543,7 +544,7 @@ export class TabToolHost implements ToolHost {
       }
       return result;
     } catch (err) {
-      if (err instanceof FrameGoneError) return { ok: false, output: err.message, summary: 'Iframe gone' };
+      if (err instanceof FrameGoneError) return { ok: false, output: err.message, summary: t('Iframe gone') };
       if (!isDisconnectError(err)) throw err;
       // The page unloaded while handling the action – usually a navigation caused by it.
       const loaded = await waitForTabLoad(tab.id);
@@ -552,7 +553,7 @@ export class TabToolHost implements ToolHost {
         return {
           ok: true,
           output: `The action caused the page to navigate/reload.\n${await this.summary(tab)}\nObserve the new page before continuing.`,
-          summary: 'Page navigated',
+          summary: t('Page navigated'),
           navigated: true,
         };
       }
@@ -560,7 +561,7 @@ export class TabToolHost implements ToolHost {
         return {
           ok: true,
           output: 'The iframe reloaded or was removed during the action (for example by a form submission inside it). Call get_page to observe the result.',
-          summary: 'Iframe reloaded',
+          summary: t('Iframe reloaded'),
         };
       }
       throw err;

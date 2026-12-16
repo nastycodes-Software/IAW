@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import { ProviderError, type FetchLike } from './types';
 
 /** Reads a byte stream as lines (handles \n and \r\n, partial chunks). */
@@ -82,7 +83,7 @@ export async function request(
   } catch (err) {
     if (isAbortError(err)) throw err;
     const reason = err instanceof Error ? err.message : String(err);
-    throw new ProviderError(`Cannot reach ${new URL(url).origin} (${reason}). Check the endpoint URL and that the server is running.`, undefined, true);
+    throw new ProviderError(t('Cannot reach {origin} ({reason}). Check the endpoint URL and that the server is running.', { origin: new URL(url).origin, reason }), undefined, true);
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
@@ -102,11 +103,11 @@ function describeHttpError(status: number, body: string): string {
   }
   const hint =
     status === 401 || status === 403
-      ? ' – check the API key and that this endpoint accepts requests from browser extensions.'
+      ? ` – ${t('check the API key and that this endpoint accepts requests from browser extensions.')}`
       : status === 404
-        ? ' – check the endpoint URL and model name.'
+        ? ` – ${t('check the endpoint URL and model name.')}`
         : status === 429
-          ? ' – rate limited, try again shortly.'
+          ? ` – ${t('rate limited, try again shortly.')}`
           : '';
   return `HTTP ${status}${detail ? `: ${detail}` : ''}${hint}`;
 }

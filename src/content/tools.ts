@@ -1,3 +1,4 @@
+import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import type { TrustedAction } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, useTrustedInput } from './dom/actions';
@@ -90,6 +91,8 @@ function formValidityNote(el: Element): string {
   return invalid.length ? `\nThe form has invalid fields and the browser will not submit it:\n- ${invalid.join('\n- ')}` : '';
 }
 
+const SCROLL_WORDS = { up: msg('up'), down: msg('down'), top: msg('to the top'), bottom: msg('to the bottom') } as const;
+
 async function act(env: PageToolEnv, el: Element, label: string, fn: () => Promise<void> | void, warnIfNoChange = true, checkForm = false) {
   env.indicator.pointAt(el, label);
   await new Promise((r) => setTimeout(r, env.indicator.reducedMotion || !env.indicator.enabled ? 0 : 220));
@@ -104,7 +107,9 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;
       delegateIfFrame(scope?.el, args, ['scope']);
       const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues(), maxChars: env.embedded?.maxChars });
-      const summary = `${snap.interactiveCount} interactive elements${snap.truncated ? ' (truncated)' : ''}`;
+      const summary = snap.truncated
+        ? tn(snap.interactiveCount, '{n} interactive element (truncated)', '{n} interactive elements (truncated)')
+        : tn(snap.interactiveCount, '{n} interactive element', '{n} interactive elements');
       if (env.embedded) {
         // self.origin is the inherited origin for srcdoc/about:blank frames (location.origin says "null").
         const head = `(frame content from ${self.origin === 'null' ? 'an opaque (sandboxed) origin' : self.origin})`;
@@ -119,32 +124,34 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const query = str(args.query);
       if (!query) throw new ToolInputError('Missing "query".');
       const matches = findElements(env.refs, query, str(args.role));
-      if (matches.length === 0) return { ok: true, output: `No elements matching "${query}". Try a different wording, get_page, or scroll.`, summary: 'No matches' };
-      return { ok: true, output: matches.map((m) => `[${m.ref}] ${m.line}`).join('\n'), summary: `${matches.length} match${matches.length === 1 ? '' : 'es'}` };
+      if (matches.length === 0) return { ok: true, output: `No elements matching "${query}". Try a different wording, get_page, or scroll.`, summary: t('No matches') };
+      return { ok: true, output: matches.map((m) => `[${m.ref}] ${m.line}`).join('\n'), summary: tn(matches.length, '{n} match', '{n} matches') };
     }
     case 'read_text': {
       const target = resolveRef(env, args, false);
       delegateIfFrame(target?.el, args, ['ref']);
       const { text, total, nextOffset } = readText(target?.el ?? null, num(args.offset) ?? 0);
       const tail = nextOffset !== null ? `\n[… ${total - nextOffset} more characters. Call read_text with offset ${nextOffset} to continue.]` : '';
-      return { ok: true, output: `${target?.note ?? ''}${text || '(no text)'}${tail}`, summary: `${text.length.toLocaleString()} of ${total.toLocaleString()} characters` };
+      return { ok: true, output: `${target?.note ?? ''}${text || '(no text)'}${tail}`, summary: t('{n} of {total} characters', { n: text.length, total }) };
     }
     case 'get_selection': {
       const sel = selectionInfo();
-      if (!sel) return { ok: true, output: 'No text is selected.', summary: 'Nothing selected' };
-      return { ok: true, output: `Selected text:\n${sel.text}\n\nSurrounding context:\n${sel.context}`, summary: `${sel.text.length} characters selected` };
+      if (!sel) return { ok: true, output: 'No text is selected.', summary: t('Nothing selected') };
+      return { ok: true, output: `Selected text:\n${sel.text}\n\nSurrounding context:\n${sel.context}`, summary: tn(sel.text.length, '{n} character selected', '{n} characters selected') };
     }
     case 'click': {
       const { el, note } = resolveRef(env, args)!;
       const desc = describeElement(el);
-      const { text } = await act(env, el, `Click ${desc}`, () => click(el), true, elementFacts(el).isSubmit);
-      return { ok: true, output: `${note}Clicked ${desc}.\n${text}`, summary: `Clicked ${desc}` };
+      const shown = localizeTarget(desc);
+      const { text } = await act(env, el, t('Click {target}', { target: shown }), () => click(el), true, elementFacts(el).isSubmit);
+      return { ok: true, output: `${note}Clicked ${desc}.\n${text}`, summary: t('Clicked {target}', { target: shown }) };
     }
     case 'hover': {
       const { el, note } = resolveRef(env, args)!;
       const desc = describeElement(el);
-      const { text } = await act(env, el, `Hover ${desc}`, () => hover(el), false);
-      return { ok: true, output: `${note}Hovering ${desc}.\n${text}`, summary: `Hovered ${desc}` };
+      const shown = localizeTarget(desc);
+      const { text } = await act(env, el, t('Hover {target}', { target: shown }), () => hover(el), false);
+      return { ok: true, output: `${note}Hovering ${desc}.\n${text}`, summary: t('Hovered {target}', { target: shown }) };
     }
     case 'type_text': {
       const { el, note } = resolveRef(env, args)!;
@@ -154,7 +161,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const { text } = await act(
         env,
         el,
-        `Type into ${describeElement(el)}`,
+        t('Type into {target}', { target: localizeTarget(describeElement(el)) }),
         async () => {
           field = await typeText(el, value, args.append === true);
           if (args.submit === true) await pressKey('Enter', field);
@@ -172,7 +179,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       return {
         ok: matches,
         output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${text ? `\n${text}` : ''}`,
-        summary: matches ? `Typed ${value.length} characters` : 'Value differs after typing',
+        summary: matches ? tn(value.length, 'Typed {n} character', 'Typed {n} characters') : t('Value differs after typing'),
       };
     }
     case 'press_key': {
@@ -185,35 +192,35 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const { text } = await act(
         env,
         anchor,
-        `Press ${key}`,
+        t('Press {key}', { key }),
         async () => {
           pressedOn = await pressKey(key, target?.el);
         },
         true,
         /^(enter|return)$/i.test(key) && enterSubmitsForm(anchor),
       );
-      return { ok: true, output: `${target?.note ?? ''}Pressed ${key} on ${describeElement(pressedOn)}.\n${text}`, summary: `Pressed ${key}` };
+      return { ok: true, output: `${target?.note ?? ''}Pressed ${key} on ${describeElement(pressedOn)}.\n${text}`, summary: t('Pressed {key}', { key }) };
     }
     case 'select_option': {
       const { el, note } = resolveRef(env, args)!;
       const option = str(args.option);
       if (!option) throw new ToolInputError('Missing "option".');
       let chosen = '';
-      const { text } = await act(env, el, `Select ${option}`, () => void (chosen = selectOption(el, option)), false);
-      return { ok: true, output: `${note}Selected “${chosen}” in ${describeElement(el)}.\n${text}`, summary: `Selected “${chosen}”` };
+      const { text } = await act(env, el, t('Select “{option}”', { option }), () => void (chosen = selectOption(el, option)), false);
+      return { ok: true, output: `${note}Selected “${chosen}” in ${describeElement(el)}.\n${text}`, summary: t('Selected “{option}”', { option: chosen }) };
     }
     case 'set_checked': {
       const { el, note } = resolveRef(env, args)!;
       const want = args.checked === true;
       let after = !want;
-      const { text } = await act(env, el, want ? 'Check' : 'Uncheck', async () => {
+      const { text } = await act(env, el, want ? t('Check') : t('Uncheck'), async () => {
         after = await setChecked(el, want);
       });
       const ok = after === want;
       return {
         ok,
         output: `${note}${describeElement(el)} is now ${after ? 'checked' : 'unchecked'}${ok ? '' : ' – the change did not take effect'}.\n${text}`,
-        summary: ok ? (want ? 'Checked' : 'Unchecked') : 'State unchanged',
+        summary: ok ? (want ? t('Checked') : t('Unchecked')) : t('State unchanged'),
       };
     }
     case 'scroll': {
@@ -223,7 +230,8 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       // Scrolling *inside* an iframe happens in its own document.
       if (dir) delegateIfFrame(target?.el, args, ['ref']);
       const msg = await scroll(dir, target?.el, num(args.amount));
-      return { ok: true, output: `${target?.note ?? ''}${msg}\n${pageHeader().split('\n')[2]}`, summary: msg.split(';')[0]! };
+      const summary = dir ? t('Scrolled {direction}', { direction: t(SCROLL_WORDS[dir]) }) : t('Scrolled to {target}', { target: localizeTarget(target ? describeElement(target.el) : '') });
+      return { ok: true, output: `${target?.note ?? ''}${msg}\n${pageHeader().split('\n')[2]}`, summary };
     }
     case 'wait_for': {
       const text = str(args.text);
@@ -231,13 +239,13 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const deadline = performance.now() + seconds * 1000;
       if (!text) {
         await new Promise((r) => setTimeout(r, seconds * 1000));
-        return { ok: true, output: `Waited ${seconds}s.`, summary: `Waited ${seconds}s` };
+        return { ok: true, output: `Waited ${seconds}s.`, summary: t('Waited {s}s', { s: seconds }) };
       }
       const needle = text.toLowerCase();
       for (;;) {
         const present = document.body.innerText.toLowerCase().includes(needle);
-        if (present !== (args.gone === true)) return { ok: true, output: `“${text}” ${args.gone ? 'is gone' : 'appeared'}.`, summary: args.gone ? 'Text gone' : 'Text appeared' };
-        if (performance.now() > deadline) return { ok: false, output: `Timed out after ${seconds}s: “${text}” ${args.gone ? 'is still present' : 'did not appear'}.`, summary: 'Timed out' };
+        if (present !== (args.gone === true)) return { ok: true, output: `“${text}” ${args.gone ? 'is gone' : 'appeared'}.`, summary: args.gone ? t('Text gone') : t('Text appeared') };
+        if (performance.now() > deadline) return { ok: false, output: `Timed out after ${seconds}s: “${text}” ${args.gone ? 'is still present' : 'did not appear'}.`, summary: t('Timed out') };
         await new Promise((r) => setTimeout(r, 200));
       }
     }

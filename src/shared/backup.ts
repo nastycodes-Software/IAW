@@ -1,5 +1,6 @@
+import { msg, t, tn } from './i18n';
 import { isActive, type PlanStep, type RiskLevel, type SessionState, type SessionStatus, type TimelineItem } from './session';
-import { normalizeSettings, RISK_CATEGORY_LABELS, type RiskCategory, type Settings } from './settings';
+import { normalizeSettings, RISK_CATEGORY_LABELS, riskLabel, type RiskCategory, type Settings } from './settings';
 
 /**
  * Backup formats: settings (never API keys, which live in IndexedDB and are
@@ -43,18 +44,24 @@ export function historyBackup(sessions: SessionState[], now = new Date()): Histo
 }
 
 function parseFile(text: string, format: string): Record<string, unknown> {
-  if (text.length > MAX_FILE_CHARS) throw new BackupError('The file is too large.');
+  if (text.length > MAX_FILE_CHARS) throw new BackupError(t('The file is too large.'));
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new BackupError('The file is not valid JSON.');
+    throw new BackupError(t('The file is not valid JSON.'));
   }
   if (!isObj(raw) || raw.format !== format) {
     const other = isObj(raw) && typeof raw.format === 'string' ? raw.format : null;
-    throw new BackupError(other === SETTINGS_FORMAT || other === HISTORY_FORMAT ? `This is an IAW ${other === SETTINGS_FORMAT ? 'settings' : 'task history'} file. Import it there.` : 'This is not an IAW backup file.');
+    throw new BackupError(
+      other === SETTINGS_FORMAT
+        ? t('This is an IAW settings file. Import it there.')
+        : other === HISTORY_FORMAT
+          ? t('This is an IAW task history file. Import it there.')
+          : t('This is not an IAW backup file.'),
+    );
   }
-  if (typeof raw.version !== 'number' || raw.version > VERSION) throw new BackupError('This backup was made by a newer version of IAW.');
+  if (typeof raw.version !== 'number' || raw.version > VERSION) throw new BackupError(t('This backup was made by a newer version of IAW.'));
   return raw;
 }
 
@@ -65,7 +72,7 @@ function parseFile(text: string, format: string): Record<string, unknown> {
  */
 export function parseSettingsBackup(text: string): Settings {
   const raw = parseFile(text, SETTINGS_FORMAT);
-  if (!isObj(raw.settings)) throw new BackupError('The backup contains no settings.');
+  if (!isObj(raw.settings)) throw new BackupError(t('The backup contains no settings.'));
   const s = normalizeSettings(raw.settings);
   s.providers = s.providers.map((p) => ({ ...p, hasApiKey: false }));
   return s;
@@ -73,16 +80,18 @@ export function parseSettingsBackup(text: string): Settings {
 
 /** What an import would change, for the confirmation before it is applied. */
 export function describeSettingsImport(next: Settings): string[] {
-  const autonomy = { confirm_all: 'ask before every action', confirm_consequential: 'ask before consequential actions', autonomous: 'autonomous' }[next.agent.autonomy];
-  const sites = new Set(next.agent.siteApprovals.map((r) => r.host));
+  const autonomy = { confirm_all: t('Ask before every action'), confirm_consequential: t('Ask for consequential actions'), autonomous: t('Autonomous') }[next.agent.autonomy];
+  const sites = [...new Set(next.agent.siteApprovals.map((r) => r.host))];
   const off = Object.entries(next.agent.confirm)
     .filter(([c, on]) => !on && !RISK_CATEGORY_LABELS[c as RiskCategory].locked)
-    .map(([c]) => RISK_CATEGORY_LABELS[c as RiskCategory].label.toLowerCase());
+    .map(([c]) => riskLabel(c as RiskCategory));
+  const names = next.providers.map((p) => p.name).join(', ');
+  const hosts = `${sites.slice(0, 5).join(', ')}${sites.length > 5 ? ', …' : ''}`;
   return [
-    `${next.providers.length} provider${next.providers.length === 1 ? '' : 's'}${next.providers.length ? `: ${next.providers.map((p) => p.name).join(', ')}` : ''}`,
-    `Autonomy: ${autonomy}`,
-    ...(off.length ? [`No approval for: ${off.join(', ')}`] : []),
-    `“Always allow” on ${sites.size} site${sites.size === 1 ? '' : 's'}${sites.size ? `: ${[...sites].slice(0, 5).join(', ')}${sites.size > 5 ? ', …' : ''}` : ''}`,
+    next.providers.length ? tn(next.providers.length, '{n} provider: {names}', '{n} providers: {names}', { names }) : t('No providers'),
+    t('Autonomy: {autonomy}', { autonomy }),
+    ...(off.length ? [t('No approval for: {categories}', { categories: off.join(', ') })] : []),
+    sites.length ? tn(sites.length, '“Always allow” on {n} site: {hosts}', '“Always allow” on {n} sites: {hosts}', { hosts }) : t('“Always allow” on no sites'),
   ];
 }
 
@@ -142,7 +151,7 @@ function sanitizeItem(raw: unknown): TimelineItem | null {
  */
 export function parseHistoryBackup(text: string): SessionState[] {
   const raw = parseFile(text, HISTORY_FORMAT);
-  if (!Array.isArray(raw.sessions)) throw new BackupError('The backup contains no tasks.');
+  if (!Array.isArray(raw.sessions)) throw new BackupError(t('The backup contains no tasks.'));
   const out: SessionState[] = [];
   const seen = new Set<string>();
   for (const s of raw.sessions.slice(0, MAX_SESSIONS)) {
@@ -153,7 +162,7 @@ export function parseHistoryBackup(text: string): SessionState[] {
     const createdAt = num(s.createdAt);
     out.push({
       id: s.id,
-      title: str(s.title, 'Imported task').slice(0, 200) || 'Imported task',
+      title: str(s.title).slice(0, 200) || t('Imported task'),
       tabId: null,
       url: str(s.url),
       status: isActive(status) || status === 'idle' ? 'cancelled' : status,
@@ -178,13 +187,13 @@ export function parseHistoryBackup(text: string): SessionState[] {
 }
 
 const STATUS_TEXT: Record<SessionStatus, string> = {
-  idle: 'Ready',
-  running: 'Working',
-  paused: 'Paused',
-  awaiting_confirmation: 'Waiting for approval',
-  completed: 'Done',
-  failed: 'Stopped with an error',
-  cancelled: 'Cancelled',
+  idle: msg('Ready'),
+  running: msg('Working'),
+  paused: msg('Paused'),
+  awaiting_confirmation: msg('Needs your approval'),
+  completed: msg('Done'),
+  failed: msg('Stopped with an error'),
+  cancelled: msg('Cancelled'),
 };
 
 const PLAN_MARK: Record<PlanStep['status'], string> = { pending: '[ ]', in_progress: '[~]', done: '[x]', skipped: '[-]', failed: '[!]' };
@@ -207,21 +216,25 @@ export function transcriptMarkdown(s: SessionState): string {
   const lines: string[] = [
     `# ${s.title.replace(/\n/g, ' ')}`,
     '',
-    `- Site: ${s.url || 'unknown'}`,
-    `- Started: ${when(s.createdAt)}`,
-    `- Status: ${STATUS_TEXT[s.status]}${s.error ? ` (${s.error.replace(/\n/g, ' ')})` : ''}`,
-    `- Model: ${[s.providerName, s.model].filter(Boolean).join(' · ') || 'unknown'}`,
-    `- Usage: ${s.usage.inputTokens} input${s.usage.cachedTokens ? ` (${s.usage.cachedTokens} cached)` : ''} / ${s.usage.outputTokens} output tokens, ${s.steps} steps`,
+    `- ${t('Site: {url}', { url: s.url || t('unknown') })}`,
+    `- ${t('Started: {time}', { time: when(s.createdAt) })}`,
+    `- ${t('Status: {status}', { status: t(STATUS_TEXT[s.status]) })}${s.error ? ` (${s.error.replace(/\n/g, ' ')})` : ''}`,
+    `- ${t('Model: {model}', { model: [s.providerName, s.model].filter(Boolean).join(' · ') || t('unknown') })}`,
+    `- ${
+      s.usage.cachedTokens
+        ? t('Usage: {input} input ({cached} cached) / {output} output tokens, {steps} steps', { input: s.usage.inputTokens, cached: s.usage.cachedTokens, output: s.usage.outputTokens, steps: s.steps })
+        : t('Usage: {input} input / {output} output tokens, {steps} steps', { input: s.usage.inputTokens, output: s.usage.outputTokens, steps: s.steps })
+    }`,
   ];
-  if (s.plan.length) lines.push('', '## Plan', '', ...s.plan.map((p) => `- ${PLAN_MARK[p.status]} ${p.text.replace(/\n/g, ' ')}`));
-  lines.push('', '## Transcript');
+  if (s.plan.length) lines.push('', `## ${t('Plan')}`, '', ...s.plan.map((p) => `- ${PLAN_MARK[p.status]} ${p.text.replace(/\n/g, ' ')}`));
+  lines.push('', `## ${t('Transcript')}`);
   for (const i of s.timeline) {
     lines.push('');
-    if (i.kind === 'user') lines.push(`### You · ${when(i.at)}`, '', quote(i.text));
+    if (i.kind === 'user') lines.push(`### ${t('You')} · ${when(i.at)}`, '', quote(i.text));
     else if (i.kind === 'assistant') lines.push(`### IAW · ${when(i.at)}`, '', quote(i.text));
-    else if (i.kind === 'notice') lines.push(`**${i.level === 'info' ? 'Note' : i.level === 'warn' ? 'Warning' : 'Error'}:** ${i.text.replace(/\n/g, ' ')}`);
+    else if (i.kind === 'notice') lines.push(`**${i.level === 'info' ? t('Note') : i.level === 'warn' ? t('Warning') : t('Error')}:** ${i.text.replace(/\n/g, ' ')}`);
     else {
-      const risk = i.risk?.categories.length ? ` · risk: ${i.risk.categories.join(', ')}` : '';
+      const risk = i.risk?.categories.length ? ` · ${t('risk: {categories}', { categories: i.risk.categories.join(', ') })}` : '';
       lines.push(`- **${i.title.replace(/\n/g, ' ')}** (\`${i.name}\`, ${i.status}${risk})${i.summary ? `: ${i.summary.replace(/\n/g, ' ')}` : ''}`);
       if (i.detail) lines.push('', fence(i.detail));
     }

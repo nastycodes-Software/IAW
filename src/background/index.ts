@@ -1,3 +1,4 @@
+import { resolveLocale, setLocale } from '../shared/i18n';
 import { SESSION_PORT, type ClientMessage, type ContentRequest, type RuntimeRequest } from '../shared/messages';
 import { createLogger, setLogLevel } from '../shared/logger';
 import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
@@ -62,6 +63,7 @@ async function applyLocalEndpointRules(settings: Settings) {
 
 async function init() {
   const settings = await loadSettings();
+  setLocale(resolveLocale(settings.appearance.language));
   setLogLevel(settings.logging.level);
   await applyLocalEndpointRules(settings).catch((err: unknown) => log.warn('dnr rules failed', err));
   await history.prune(settings.history.retentionDays, settings.history.maxSessions).catch(() => 0);
@@ -69,6 +71,7 @@ async function init() {
 }
 void init();
 onSettingsChanged((s) => {
+  setLocale(resolveLocale(s.appearance.language));
   setLogLevel(s.logging.level);
   if (!s.agent.trustedInput) void trustedInput.release();
   void applyLocalEndpointRules(s).catch((err: unknown) => log.warn('dnr rules failed', err));

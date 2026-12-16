@@ -1,3 +1,4 @@
+import { resolveLocale, setLocale } from '../shared/i18n';
 import type { ContentRequest, RuntimeRequest } from '../shared/messages';
 import type { TrustedAction } from '../shared/tools';
 import { DEFAULT_SETTINGS, hotkeyMatches, isSiteDisabled, type Settings } from '../shared/settings';
@@ -54,6 +55,7 @@ import { handleToolRequest } from './tools';
 
   const applySettings = (s: Settings) => {
     settings = s;
+    setLocale(resolveLocale(s.appearance.language));
     indicator.enabled = s.cursor.showAgentCursor;
     indicator.accent = ACCENTS[s.appearance.accent] ?? ACCENTS.signal!;
     indicator.reducedMotion = s.appearance.reducedMotion === 'on' || (s.appearance.reducedMotion === 'system' && reducedMotionQuery.matches);

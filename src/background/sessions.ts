@@ -1,3 +1,4 @@
+import { resolveLocale, setLocale, t } from '../shared/i18n';
 import { AgentRuntime } from '../agent/runtime';
 import { apiFormatOf, createModelClient } from '../providers/registry';
 import { OLLAMA_DEFAULT_CONTEXT } from '../providers/ollama';
@@ -197,11 +198,11 @@ export class SessionManager {
     await this.ready;
     let live = sessionId ? (this.sessions.get(sessionId) ?? (await this.restore(sessionId))) : undefined;
     if (live?.runtime?.isBusy) {
-      this.send(sub.port, { type: 'error', message: 'This task is still running. Wait, pause or cancel it first.' });
+      this.send(sub.port, { type: 'error', message: t('This task is still running. Wait, pause or cancel it first.') });
       return;
     }
     if (tid === undefined && !live?.state.tabId) {
-      this.send(sub.port, { type: 'error', message: 'No browser tab to work in.' });
+      this.send(sub.port, { type: 'error', message: t('No browser tab to work in.') });
       return;
     }
     const workTab = live?.state.tabId ?? tid!;
@@ -351,13 +352,14 @@ export class SessionManager {
 
   private async createRuntime(live: LiveSession): Promise<AgentRuntime> {
     const settings = await loadSettings();
+    setLocale(resolveLocale(settings.appearance.language));
     const provider = settings.providers.find((p) => p.id === settings.activeProviderId);
-    if (!provider) throw new Error('No AI provider is configured. Open IAW settings → Providers to add one.');
-    if (!provider.defaultModel) throw new Error(`No model selected for ${provider.name}. Choose a model in IAW settings → Providers.`);
+    if (!provider) throw new Error(t('No AI provider is configured. Open IAW settings → AI providers to add one.'));
+    if (!provider.defaultModel) throw new Error(t('No model selected for {provider}. Choose a model in IAW settings → AI providers.', { provider: provider.name }));
     const apiKey = await secrets.get(provider.id);
     const client = createModelClient(provider, { apiKey });
     const tabId = live.state.tabId;
-    if (tabId === null) throw new Error('This task is not attached to a tab.');
+    if (tabId === null) throw new Error(t('This task is not attached to a tab.'));
     this.applyEvent(live, { type: 'meta', patch: { providerName: provider.name, model: provider.defaultModel } });
     const sessionId = live.state.id;
     let known = new Set<number>([tabId]);

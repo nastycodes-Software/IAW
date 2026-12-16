@@ -4,6 +4,7 @@ import type { ClientMessage, RuntimeRequest } from '../shared/messages';
 import { isActive, type InvocationContext } from '../shared/session';
 import type { Settings } from '../shared/settings';
 import { formatHotkey } from '../shared/settings';
+import { msg, resolveLocale, setLocale, t } from '../shared/i18n';
 import { Badge, IconButton, Kbd, cx } from '../ui/components';
 import { useSessionClient, useThemeAttrs } from '../ui/hooks';
 import { IconArrowUp, IconCrosshair, IconPanel, IconPlus, IconPointer, IconSettings, IconSpark, IconText, IconX } from '../ui/icons';
@@ -16,25 +17,27 @@ interface Props {
   onClose: () => void;
 }
 
+/** Quick actions; English source strings, translated where shown. A prompt ending in ": " is completed by the user. */
 const SELECTION_ACTIONS = [
-  { label: 'Explain', prompt: 'Explain the selected text in simple terms.' },
-  { label: 'Summarize', prompt: 'Summarize the selected text in a few bullet points.' },
-  { label: 'Translate', prompt: 'Translate the selected text into English (or into German if it is already English).' },
-  { label: 'Improve', prompt: 'Rewrite the selected text to be clearer and more concise.' },
+  { label: msg('Explain'), prompt: msg('Explain the selected text in simple terms.') },
+  { label: msg('Summarize'), prompt: msg('Summarize the selected text in a few bullet points.') },
+  { label: msg('Translate'), prompt: msg('Translate the selected text into English (or into German if it is already English).') },
+  { label: msg('Improve'), prompt: msg('Rewrite the selected text to be clearer and more concise.') },
 ];
 const PAGE_ACTIONS = [
-  { label: 'Summarize page', prompt: 'Summarize this page: key points, and anything I should act on.' },
-  { label: 'Find on page', prompt: 'Find on this page: ' },
-  { label: 'What can I do here?', prompt: 'Explain what this page is for and what I can do here.' },
+  { label: msg('Summarize page'), prompt: msg('Summarize this page: key points, and anything I should act on.') },
+  { label: msg('Find on page'), prompt: msg('Find on this page: ') },
+  { label: msg('What can I do here?'), prompt: msg('Explain what this page is for and what I can do here.') },
 ];
 const TARGET_ACTIONS = [
-  { label: 'Explain this', prompt: 'Explain the element I am pointing at.' },
-  { label: 'Use this', prompt: 'Interact with the element I am pointing at: ' },
+  { label: msg('Explain this'), prompt: msg('Explain the element I am pointing at.') },
+  { label: msg('Use this'), prompt: msg('Interact with the element I am pointing at: ') },
 ];
 
 function useBridgeSettings(bridge: ContentBridge): Settings {
   const [s, setS] = useState(bridge.settings());
   useEffect(() => bridge.onSettings(setS), [bridge]);
+  setLocale(resolveLocale(s.appearance.language));
   return s;
 }
 
@@ -239,13 +242,13 @@ export function Overlay({ bridge, request, onClose }: Props) {
       )}
       {picking && (
         <div className="fixed left-1/2 top-4 z-[2147483647] -translate-x-1/2 animate-in iaw-label rounded-full bg-fg px-4 py-2 text-bg shadow-pop">
-          Click an element to target it · <span className="opacity-70">Esc to cancel</span>
+          {t('Click an element to target it')} · <span className="opacity-70">{t('Esc to cancel')}</span>
         </div>
       )}
       <div
         ref={panelRef}
         role="dialog"
-        aria-label="IAW – Interactive AI Worker"
+        aria-label={t('IAW – Interactive AI Worker')}
         onKeyDown={onPanelKey}
         className={cx(
           'iaw-glass fixed flex w-[460px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-line shadow-pop transition-opacity duration-150',
@@ -259,13 +262,13 @@ export function Overlay({ bridge, request, onClose }: Props) {
             <div className="flex cursor-grab items-center gap-2 border-b border-line px-3 py-2 active:cursor-grabbing" onPointerDown={startDrag}>
               <IconSpark size={15} className="shrink-0 text-accent" />
               <div className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{session.title}</div>
-              <IconButton label="New task" size="xs" onClick={() => { client.send({ type: 'newSession' }); setShowTask(false); }}>
+              <IconButton label={t('New task')} size="xs" onClick={() => { client.send({ type: 'newSession' }); setShowTask(false); }}>
                 <IconPlus size={14} />
               </IconButton>
-              <IconButton label="Open in workspace" size="xs" onClick={() => void sendRuntime({ type: 'iaw.openWorkspace', sessionId: session.id })}>
+              <IconButton label={t('Open in workspace')} size="xs" onClick={() => void sendRuntime({ type: 'iaw.openWorkspace', sessionId: session.id })}>
                 <IconPanel size={14} />
               </IconButton>
-              <IconButton label="Close (task keeps running)" size="xs" onClick={onClose}>
+              <IconButton label={t('Close (task keeps running)')} size="xs" onClick={onClose}>
                 <IconX size={14} />
               </IconButton>
             </div>
@@ -292,7 +295,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
                 <Badge tone="accent" className="max-w-full">
                   <IconPointer size={11} />
                   <span className="max-w-[300px] truncate">{target.description}</span>
-                  <button type="button" aria-label="Remove target" className="ml-0.5 opacity-70 hover:opacity-100" onClick={() => setTarget(undefined)}>
+                  <button type="button" aria-label={t('Remove target')} className="ml-0.5 opacity-70 hover:opacity-100" onClick={() => setTarget(undefined)}>
                     <IconX size={10} />
                   </button>
                 </Badge>
@@ -301,7 +304,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
                 <Badge tone="accent" className="max-w-full">
                   <IconText size={11} />
                   <span className="max-w-[300px] truncate">“{selection}”</span>
-                  <button type="button" aria-label="Remove selection" className="ml-0.5 opacity-70 hover:opacity-100" onClick={() => setSelection(undefined)}>
+                  <button type="button" aria-label={t('Remove selection')} className="ml-0.5 opacity-70 hover:opacity-100" onClick={() => setSelection(undefined)}>
                     <IconX size={10} />
                   </button>
                 </Badge>
@@ -316,16 +319,16 @@ export function Overlay({ bridge, request, onClose }: Props) {
               rows={1}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKeyDown}
-              placeholder={busy ? 'IAW is working… you can stop or pause it above' : taskVisible ? 'Follow up…' : 'Ask IAW to do anything on this page…'}
+              placeholder={busy ? t('IAW is working… you can stop or pause it above') : taskVisible ? t('Follow up…') : t('Ask IAW to do anything on this page…')}
               disabled={busy}
-              aria-label="Instruction"
+              aria-label={t('Instruction')}
               className="iaw-scroll max-h-40 min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-md text-fg outline-none placeholder:text-subtle disabled:opacity-60"
               style={{ fieldSizing: 'content' } as React.CSSProperties}
             />
-            <IconButton label="Pick an element" size="sm" onClick={() => setPicking(true)} disabled={busy}>
+            <IconButton label={t('Pick an element')} size="sm" onClick={() => setPicking(true)} disabled={busy}>
               <IconCrosshair size={15} />
             </IconButton>
-            <IconButton label="Run" size="sm" variant="primary" disabled={!text.trim() || busy} onClick={() => submit(text)}>
+            <IconButton label={t('Run')} size="sm" variant="primary" disabled={!text.trim() || busy} onClick={() => submit(text)}>
               <IconArrowUp size={15} />
             </IconButton>
           </div>
@@ -336,9 +339,9 @@ export function Overlay({ bridge, request, onClose }: Props) {
                   key={a.label}
                   type="button"
                   className="iaw-focus h-6 rounded-full border border-line px-2.5 text-xs text-muted transition-colors hover:border-accent/50 hover:text-fg"
-                  onClick={() => (a.prompt.endsWith(': ') ? (setText(a.prompt), inputRef.current?.focus()) : submit(a.prompt))}
+                  onClick={() => (a.prompt.endsWith(': ') ? (setText(t(a.prompt)), inputRef.current?.focus()) : submit(t(a.prompt)))}
                 >
-                  {a.label}
+                  {t(a.label)}
                 </button>
               ))}
             </div>
@@ -348,22 +351,22 @@ export function Overlay({ bridge, request, onClose }: Props) {
             {provider ? (
               <span className="truncate">
                 {provider.name}
-                {provider.defaultModel ? ` · ${provider.defaultModel}` : ' · no model selected'}
+                {provider.defaultModel ? ` · ${provider.defaultModel}` : ` · ${t('no model selected')}`}
               </span>
             ) : (
               <button type="button" className="text-warn underline" onClick={() => void sendRuntime({ type: 'iaw.openOptions' })}>
-                Set up an AI provider
+                {t('Set up an AI provider')}
               </button>
             )}
             <span className="ml-auto hidden items-center gap-1 sm:flex">
-              <Kbd>↵</Kbd> run <Kbd>Esc</Kbd> close <Kbd>{hotkey}</Kbd>
+              <Kbd>↵</Kbd> {t('run')} <Kbd>Esc</Kbd> {t('close')} <Kbd>{hotkey}</Kbd>
             </span>
             {!taskVisible && session && (
               <button type="button" className="underline-offset-2 hover:text-fg hover:underline" onClick={() => setShowTask(true)}>
-                Last task
+                {t('Last task')}
               </button>
             )}
-            <IconButton label="Settings" size="xs" onClick={() => void sendRuntime({ type: 'iaw.openOptions' })}>
+            <IconButton label={t('Settings')} size="xs" onClick={() => void sendRuntime({ type: 'iaw.openOptions' })}>
               <IconSettings size={12} />
             </IconButton>
           </div>

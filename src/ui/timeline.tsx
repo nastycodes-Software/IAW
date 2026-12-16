@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type MouseEvent as ReactMouseEvent } from 'react';
 import type { ConfirmationRequest, PlanStep, RiskAssessment, SessionState, SessionStatus, TimelineItem, ToolStatus } from '../shared/session';
-import { approvalKeyLabel, RISK_CATEGORY_LABELS } from '../shared/settings';
+import { approvalKeyLabel, riskLabel, riskShortLabel } from '../shared/settings';
+import { msg, t } from '../shared/i18n';
 import { Badge, Button, IconButton, Spinner, cx } from './components';
 import {
   IconAlert,
@@ -51,15 +52,17 @@ const TOOL_ICONS: Record<string, ComponentType<{ size?: number; className?: stri
   update_plan: IconList,
 };
 
-export const STATUS_LABEL: Record<SessionStatus, string> = {
-  idle: 'Ready',
-  running: 'Working',
-  paused: 'Paused',
-  awaiting_confirmation: 'Needs your approval',
-  completed: 'Done',
-  failed: 'Stopped with an error',
-  cancelled: 'Cancelled',
+const STATUS_TEXT: Record<SessionStatus, string> = {
+  idle: msg('Ready'),
+  running: msg('Working'),
+  paused: msg('Paused'),
+  awaiting_confirmation: msg('Needs your approval'),
+  completed: msg('Done'),
+  failed: msg('Stopped with an error'),
+  cancelled: msg('Cancelled'),
 };
+
+export const statusLabel = (s: SessionStatus) => t(STATUS_TEXT[s]);
 
 function ToolStatusIcon({ status }: { status: ToolStatus }) {
   switch (status) {
@@ -99,9 +102,9 @@ function ToolRow({ item, compact }: { item: Extract<TimelineItem, { kind: 'tool'
           {item.title}
         </span>
         {consequential && !compact && (
-          <Badge tone={riskTone(item.risk)} title={item.approvedByRule ? `Allowed by your rule for ${item.approvedByRule}` : undefined}>
+          <Badge tone={riskTone(item.risk)} title={item.approvedByRule ? t('Allowed by your rule for {host}', { host: item.approvedByRule }) : undefined}>
             <IconShield size={10} />
-            {item.risk!.categories.map((c) => RISK_CATEGORY_LABELS[c].label.split(' ')[0]).join(', ')}
+            {item.risk!.categories.map(riskShortLabel).join(', ')}
           </Badge>
         )}
         {item.summary && !compact && item.status !== 'executing' && <span className="hidden max-w-[40%] truncate text-xs text-subtle sm:inline">{item.summary}</span>}
@@ -111,13 +114,13 @@ function ToolRow({ item, compact }: { item: Extract<TimelineItem, { kind: 'tool'
       {open && (
         <div className="animate-in space-y-2 px-2 pb-2 pl-8 text-xs">
           {item.summary && <div className="text-muted">{item.summary}</div>}
-          {item.risk && item.risk.reasons.length > 0 && <div className="text-warn">Safety: {item.risk.reasons.join(' · ')}</div>}
-          {item.approvedByRule && <div className="text-muted">Allowed without asking by your rule for {item.approvedByRule} (Settings → Approvals).</div>}
+          {item.risk && item.risk.reasons.length > 0 && <div className="text-warn">{t('Safety: {reasons}', { reasons: item.risk.reasons.join(' · ') })}</div>}
+          {item.approvedByRule && <div className="text-muted">{t('Allowed without asking by your rule for {host} (Settings → Approvals).', { host: item.approvedByRule })}</div>}
           {Object.keys(item.args).length > 0 && (
             <pre className="iaw-scroll max-h-32 overflow-auto rounded bg-surface-3/60 p-2 font-mono text-2xs text-muted">{JSON.stringify(item.args, null, 2)}</pre>
           )}
           {item.detail && <pre className="iaw-scroll max-h-56 overflow-auto whitespace-pre-wrap rounded bg-surface-3/60 p-2 font-mono text-2xs text-muted">{item.detail}</pre>}
-          {item.durationMs !== undefined && <div className="text-subtle">{item.durationMs} ms</div>}
+          {item.durationMs !== undefined && <div className="text-subtle">{t('{ms} ms', { ms: item.durationMs })}</div>}
         </div>
       )}
     </div>
@@ -128,7 +131,7 @@ function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <IconButton
-      label={done ? 'Copied' : 'Copy answer'}
+      label={done ? t('Copied') : t('Copy answer')}
       size="xs"
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
@@ -230,7 +233,7 @@ export function PlanView({ plan }: { plan: PlanStep[] }) {
   return (
     <div className="rounded-lg border border-line bg-surface-2/50 p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="iaw-label text-subtle">Plan</span>
+        <span className="iaw-label text-subtle">{t('Plan')}</span>
         <span className="text-xs text-subtle">
           {done}/{plan.length}
         </span>
@@ -274,37 +277,40 @@ export function ConfirmationCard({ request, onAnswer }: { request: ConfirmationR
   useEffect(() => declineRef.current?.focus({ preventScroll: true }), [request.id]);
   const text = typeof request.args.text === 'string' ? request.args.text : typeof request.args.url === 'string' ? request.args.url : null;
   return (
-    <div role="alertdialog" aria-label="Approve action" className={cx('animate-in rounded-lg border p-3', critical ? 'border-danger/40 bg-danger/5' : 'border-warn/40 bg-warn/5')}>
+    <div role="alertdialog" aria-label={t('Approve action')} className={cx('animate-in rounded-lg border p-3', critical ? 'border-danger/40 bg-danger/5' : 'border-warn/40 bg-warn/5')}>
       <div className="flex items-start gap-2.5">
         <IconShield size={18} className={cx('mt-0.5 shrink-0', critical ? 'text-danger' : 'text-warn')} />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-fg">IAW wants to: {request.title}</div>
-          {request.target && <div className="mt-0.5 truncate text-xs text-muted">Target: {request.target}</div>}
+          <div className="text-sm font-semibold text-fg">{t('IAW wants to: {action}', { action: request.title })}</div>
+          {request.target && <div className="mt-0.5 truncate text-xs text-muted">{t('Target: {target}', { target: request.target })}</div>}
           {text && <div className="mt-1.5 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-surface-3/60 px-2 py-1 font-mono text-xs text-fg iaw-scroll">{text}</div>}
           <div className="mt-2 flex flex-wrap gap-1">
             {request.risk.categories.map((c) => (
               <Badge key={c} tone={critical ? 'danger' : 'warn'}>
-                {RISK_CATEGORY_LABELS[c].label}
+                {riskLabel(c)}
               </Badge>
             ))}
           </div>
           {request.risk.reasons.length > 0 && <div className="mt-1.5 text-xs text-subtle">{request.risk.reasons.join(' · ')}</div>}
           <div className="mt-3 flex gap-2">
             <Button size="sm" variant={critical ? 'danger' : 'primary'} onClick={trusted(() => onAnswer(true))} icon={<IconCheck size={14} />}>
-              Approve
+              {t('Approve')}
             </Button>
             {request.rememberable && (
               <Button
                 size="sm"
                 variant="outline"
                 onClick={trusted(() => onAnswer(true, true))}
-                title={`Approve, and from now on allow ${request.rememberable.keys.map((k) => approvalKeyLabel(k).toLowerCase()).join(', ')} on ${request.rememberable.host} without asking. Undo in Settings → Approvals.`}
+                title={t('Approve, and from now on allow {kinds} on {host} without asking. Undo in Settings → Approvals.', {
+                  kinds: request.rememberable.keys.map((k) => approvalKeyLabel(k)).join(', '),
+                  host: request.rememberable.host,
+                })}
               >
-                Always allow on {request.rememberable.host}
+                {t('Always allow on {host}', { host: request.rememberable.host })}
               </Button>
             )}
             <Button ref={declineRef} size="sm" variant="outline" onClick={trusted(() => onAnswer(false))} icon={<IconX size={14} />}>
-              Decline
+              {t('Decline')}
             </Button>
           </div>
         </div>
@@ -329,31 +335,31 @@ export function StatusBar({ session, onControl }: { session: SessionState; onCon
           )}
         />
       </span>
-      <span className="text-xs font-medium text-muted">{STATUS_LABEL[s]}</span>
+      <span className="text-xs font-medium text-muted">{statusLabel(s)}</span>
       {(running || s === 'paused') && (
         <span className="text-xs tabular-nums text-subtle">
-          {elapsed} · step {session.steps}
+          {t('{elapsed} · step {n}', { elapsed, n: session.steps })}
         </span>
       )}
       <div className="ml-auto flex items-center gap-0.5">
         {s === 'running' && (
-          <IconButton label="Pause" size="xs" onClick={() => onControl('pause')}>
+          <IconButton label={t('Pause')} size="xs" onClick={() => onControl('pause')}>
             <IconPause size={13} />
           </IconButton>
         )}
         {s === 'paused' && (
-          <IconButton label="Resume" size="xs" onClick={() => onControl('resume')}>
+          <IconButton label={t('Resume')} size="xs" onClick={() => onControl('resume')}>
             <IconPlay size={13} />
           </IconButton>
         )}
         {(running || s === 'paused') && (
-          <IconButton label="Stop" size="xs" onClick={() => onControl('cancel')}>
+          <IconButton label={t('Stop')} size="xs" onClick={() => onControl('cancel')}>
             <IconStop size={12} />
           </IconButton>
         )}
         {(s === 'failed' || s === 'cancelled') && (
           <Button size="xs" variant="ghost" icon={<IconRetry size={12} />} onClick={() => onControl('retry')}>
-            Retry
+            {t('Retry')}
           </Button>
         )}
       </div>

@@ -49,6 +49,10 @@ async function writeManifest() {
   manifest.version = pkg.version;
   await mkdir(dist, { recursive: true });
   await writeFile(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  for (const locale of ['en', 'de']) {
+    await mkdir(resolve(dist, '_locales', locale), { recursive: true });
+    await copyFile(resolve(rootDir, 'src/_locales', locale, 'messages.json'), resolve(dist, '_locales', locale, 'messages.json'));
+  }
   await mkdir(resolve(dist, 'icons'), { recursive: true });
   for (const [size, png] of renderIcons([16, 32, 48, 128])) {
     await writeFile(resolve(dist, 'icons', `icon-${size}.png`), png);

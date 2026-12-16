@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "IAW – Interactive AI Worker"
+  },
+  "description": {
+    "message": "Invoke an AI worker anywhere on the web. It understands the page, plans, acts and verifies – with your provider of choice."
+  },
+  "commandInvoke": {
+    "message": "Invoke IAW at the cursor"
+  },
+  "commandOpenWorkspace": {
+    "message": "Open the IAW workspace"
+  }
+}

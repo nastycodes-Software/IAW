@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import type { TokenAllowance } from '../agent/runtime';
 
 /**
@@ -43,7 +44,11 @@ export function dailyAllowance(providerId: string, providerName: string, dailyBu
       if (!dailyBudget) return null;
       const used = await tokensToday(providerId);
       if (used < dailyBudget) return null;
-      return `Stopped: ${providerName} has used ${used.toLocaleString('en')} of its ${dailyBudget.toLocaleString('en')} tokens for today (daily token budget). Raise the budget in IAW settings → Providers, or switch providers.`;
+      return t('Stopped: {provider} has used {used} of its {budget} tokens for today (daily token budget). Raise the budget in IAW settings → AI providers, or switch providers.', {
+        provider: providerName,
+        used,
+        budget: dailyBudget,
+      });
     },
     record: (tokens) => addTokens(providerId, tokens),
   };

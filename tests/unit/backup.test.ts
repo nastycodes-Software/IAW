@@ -49,7 +49,7 @@ describe('settings backup', () => {
     const s = parseSettingsBackup(file);
     expect(s.agent.autonomy).toBe('confirm_consequential');
     expect(s.agent.siteApprovals).toEqual([]);
-    expect(describeSettingsImport(settings)).toEqual(['1 provider: Claude', 'Autonomy: autonomous', 'No approval for: sending messages', '“Always allow” on 1 site: intranet.example']);
+    expect(describeSettingsImport(settings)).toEqual(['1 provider: Claude', 'Autonomy: Autonomous', 'No approval for: Sending messages', '“Always allow” on 1 site: intranet.example']);
   });
 
   it('refuses other files with a clear message', () => {

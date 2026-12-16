@@ -16,6 +16,8 @@ export interface Fixtures {
    * dist/ whose manifest lists it as a required permission.
    */
   grantDebugger: boolean;
+  /** The browser's UI language. English by default, so IAW's "automatic" language is English whatever the machine's locale. */
+  uiLanguage: string;
   server: MockServer;
   context: BrowserContext;
   sw: Worker;
@@ -24,12 +26,13 @@ export interface Fixtures {
 
 export const test = base.extend<Fixtures>({
   grantDebugger: [false, { option: true }],
+  uiLanguage: ['en-US', { option: true }],
   server: async ({}, use) => {
     const server = await startServer();
     await use(server);
     await server.close();
   },
-  context: async ({ grantDebugger }, use) => {
+  context: async ({ grantDebugger, uiLanguage }, use) => {
     let dist = resolve(import.meta.dirname, '../../dist');
     if (grantDebugger) {
       const copy = mkdtempSync(join(tmpdir(), 'iaw-dist-'));
@@ -46,7 +49,9 @@ export const test = base.extend<Fixtures>({
       ...(brave ? { executablePath: BRAVE } : { channel: 'chromium' }),
       headless: process.env.HEADED ? false : true,
       viewport: { width: 1280, height: 800 },
+      locale: uiLanguage,
       args: [
+        `--lang=${uiLanguage}`,
         `--disable-extensions-except=${dist}`,
         `--load-extension=${dist}`,
         '--disable-features=DisableLoadExtensionCommandLineSwitch',

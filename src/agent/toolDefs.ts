@@ -1,3 +1,4 @@
+import { localizeTarget, msg, t } from '../shared/i18n';
 import type { ToolSpec } from '../providers/types';
 
 /**
@@ -186,51 +187,58 @@ export const NAVIGATION_TOOLS = new Set(['navigate', 'open_tab']);
 /** Tools whose result is a page observation that goes stale. */
 export const OBSERVATION_TOOLS = new Set(['get_page', 'find', 'read_text', 'screenshot']);
 
+const SCROLL_DIRECTIONS: Record<string, string> = { up: msg('up'), down: msg('down'), top: msg('to the top'), bottom: msg('to the bottom') };
+
+/** The user-facing title of a tool call (localised; never sent to the model). */
 export function toolTitle(name: string, args: Record<string, unknown>, target?: string): string {
-  const t = target ?? (typeof args.ref === 'string' ? args.ref : '');
+  const el = localizeTarget(target ?? (typeof args.ref === 'string' ? args.ref : ''));
   const s = (v: unknown) => (typeof v === 'string' ? v : '');
   const clip = (v: string, n = 48) => (v.length > n ? `${v.slice(0, n)}…` : v);
   switch (name) {
     case 'get_page':
-      return 'Read page';
+      return t('Read page');
     case 'find':
-      return `Find “${clip(s(args.query))}”`;
+      return t('Find “{query}”', { query: clip(s(args.query)) });
     case 'read_text':
-      return t ? `Read text of ${t}` : 'Read page text';
+      return el ? t('Read text of {target}', { target: el }) : t('Read page text');
     case 'click':
-      return `Click ${t}`;
+      return t('Click {target}', { target: el });
     case 'type_text':
-      return `Type “${clip(s(args.text), 32)}” into ${t}`;
+      return t('Type “{text}” into {target}', { text: clip(s(args.text), 32), target: el });
     case 'press_key':
-      return `Press ${s(args.key)}${t ? ` on ${t}` : ''}`;
+      return el ? t('Press {key} on {target}', { key: s(args.key), target: el }) : t('Press {key}', { key: s(args.key) });
     case 'select_option':
-      return `Select “${clip(s(args.option))}” in ${t}`;
+      return t('Select “{option}” in {target}', { option: clip(s(args.option)), target: el });
     case 'set_checked':
-      return `${args.checked ? 'Check' : 'Uncheck'} ${t}`;
+      return args.checked ? t('Check {target}', { target: el }) : t('Uncheck {target}', { target: el });
     case 'hover':
-      return `Hover ${t}`;
+      return t('Hover {target}', { target: el });
     case 'scroll':
-      return args.direction ? `Scroll ${s(args.direction)}` : `Scroll to ${t}`;
+      return args.direction ? t('Scroll {direction}', { direction: t(SCROLL_DIRECTIONS[s(args.direction)] ?? s(args.direction)) }) : t('Scroll to {target}', { target: el });
     case 'wait_for':
-      return args.text ? `Wait for “${clip(s(args.text))}”${args.gone ? ' to disappear' : ''}` : `Wait ${String(args.seconds ?? 1)}s`;
+      return args.text
+        ? args.gone
+          ? t('Wait for “{text}” to disappear', { text: clip(s(args.text)) })
+          : t('Wait for “{text}”', { text: clip(s(args.text)) })
+        : t('Wait {s}s', { s: String(args.seconds ?? 1) });
     case 'get_selection':
-      return 'Read selection';
+      return t('Read selection');
     case 'navigate':
-      return `Open ${clip(s(args.url), 60)}`;
+      return t('Open {url}', { url: clip(s(args.url), 60) });
     case 'go_back':
-      return 'Go back';
+      return t('Go back');
     case 'open_tab':
-      return `Open ${clip(s(args.url), 60)} in a new tab`;
+      return t('Open {url} in a new tab', { url: clip(s(args.url), 60) });
     case 'list_tabs':
-      return 'List tabs';
+      return t('List tabs');
     case 'switch_tab':
-      return `Switch to tab ${s(args.tab)}`;
+      return t('Switch to tab {tab}', { tab: s(args.tab) });
     case 'close_tab':
-      return `Close tab ${s(args.tab)}`;
+      return t('Close tab {tab}', { tab: s(args.tab) });
     case 'screenshot':
-      return 'Take screenshot';
+      return t('Take screenshot');
     case 'update_plan':
-      return 'Update plan';
+      return t('Update plan');
     default:
       return name;
   }

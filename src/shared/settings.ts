@@ -1,3 +1,4 @@
+import { msg, t, type LanguagePreference } from './i18n';
 import type { CapabilityOverride, ProviderConfig, ProviderKind } from '../providers/types';
 
 export type Autonomy = 'confirm_all' | 'confirm_consequential' | 'autonomous';
@@ -15,16 +16,21 @@ export const RISK_CATEGORIES = [
 ] as const;
 export type RiskCategory = (typeof RISK_CATEGORIES)[number];
 
-export const RISK_CATEGORY_LABELS: Record<RiskCategory, { label: string; description: string; locked?: boolean }> = {
-  submit: { label: 'Submitting forms', description: 'Pressing submit buttons or Enter in forms.' },
-  send: { label: 'Sending messages', description: 'Emails, chat messages, comments, posts and invitations.' },
-  purchase: { label: 'Purchases', description: 'Checkout, ordering, subscribing, booking.', locked: true },
-  payment: { label: 'Payments & financial data', description: 'Payment forms, transfers, card or bank fields.', locked: true },
-  delete: { label: 'Deleting data', description: 'Delete, remove, discard, unsubscribe and similar.' },
-  account: { label: 'Account & security changes', description: 'Passwords, sign-out, account settings, permissions.' },
-  credentials: { label: 'Credentials', description: 'Typing into password or one-time-code fields.', locked: true },
-  external_navigation: { label: 'Leaving the site with data', description: 'Navigating to another site with query parameters.' },
+/** English source strings: show them with riskLabel(), riskShortLabel() and riskDescription(). */
+export const RISK_CATEGORY_LABELS: Record<RiskCategory, { label: string; short: string; description: string; locked?: boolean }> = {
+  submit: { label: msg('Submitting forms'), short: msg('Submitting'), description: msg('Pressing submit buttons or Enter in forms.') },
+  send: { label: msg('Sending messages'), short: msg('Sending'), description: msg('Emails, chat messages, comments, posts and invitations.') },
+  purchase: { label: msg('Purchases'), short: msg('Purchases'), description: msg('Checkout, ordering, subscribing, booking.'), locked: true },
+  payment: { label: msg('Payments & financial data'), short: msg('Payments'), description: msg('Payment forms, transfers, card or bank fields.'), locked: true },
+  delete: { label: msg('Deleting data'), short: msg('Deleting'), description: msg('Delete, remove, discard, unsubscribe and similar.') },
+  account: { label: msg('Account & security changes'), short: msg('Account'), description: msg('Passwords, sign-out, account settings, permissions.') },
+  credentials: { label: msg('Credentials'), short: msg('Credentials'), description: msg('Typing into password or one-time-code fields.'), locked: true },
+  external_navigation: { label: msg('Leaving the site with data'), short: msg('Leaving'), description: msg('Navigating to another site with query parameters.') },
 };
+
+export const riskLabel = (c: RiskCategory) => t(RISK_CATEGORY_LABELS[c].label);
+export const riskShortLabel = (c: RiskCategory) => t(RISK_CATEGORY_LABELS[c].short);
+export const riskDescription = (c: RiskCategory) => t(RISK_CATEGORY_LABELS[c].description);
 
 /**
  * What a remembered approval covers: a risk category, or "action" for
@@ -33,7 +39,7 @@ export const RISK_CATEGORY_LABELS: Record<RiskCategory, { label: string; descrip
 export type ApprovalKey = Exclude<RiskCategory, 'purchase' | 'payment' | 'credentials'> | 'action';
 export const APPROVAL_KEYS: ApprovalKey[] = ['submit', 'send', 'delete', 'account', 'external_navigation', 'action'];
 
-export const approvalKeyLabel = (k: ApprovalKey): string => (k === 'action' ? 'Other actions' : RISK_CATEGORY_LABELS[k].label);
+export const approvalKeyLabel = (k: ApprovalKey): string => (k === 'action' ? t('Other actions') : riskLabel(k));
 
 /** An approval the user chose to remember for a site ("Always allow on …"). */
 export interface SiteApproval {
@@ -94,6 +100,8 @@ export interface Settings {
     theme: ThemePreference;
     reducedMotion: 'system' | 'on' | 'off';
     accent: Accent;
+    /** UI language; "auto" follows the browser. */
+    language: LanguagePreference;
   };
   history: {
     enabled: boolean;
@@ -140,7 +148,7 @@ export const DEFAULT_SETTINGS: Settings = {
     redactFormValues: false,
     disabledSites: [],
   },
-  appearance: { theme: 'system', reducedMotion: 'system', accent: 'signal' },
+  appearance: { theme: 'system', reducedMotion: 'system', accent: 'signal', language: 'auto' },
   history: { enabled: true, retentionDays: 30, maxSessions: 200 },
   logging: { level: 'warn' },
 };
@@ -263,6 +271,7 @@ export function normalizeSettings(raw: unknown): Settings {
       theme: pick(appearance.theme, oneOf<ThemePreference>('system', 'light', 'dark'), d.appearance.theme),
       reducedMotion: pick(appearance.reducedMotion, oneOf<'system' | 'on' | 'off'>('system', 'on', 'off'), d.appearance.reducedMotion),
       accent: pick(appearance.accent, oneOf<Accent>('signal', 'indigo', 'violet', 'sky', 'emerald', 'amber', 'rose'), d.appearance.accent),
+      language: pick(appearance.language, oneOf<LanguagePreference>('auto', 'en', 'de'), d.appearance.language),
     },
     history: {
       enabled: pick(history.enabled, isBool, d.history.enabled),

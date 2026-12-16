@@ -1,3 +1,4 @@
+import { msg, t, tn } from '../shared/i18n';
 import { AnthropicClient } from './anthropic';
 import { OllamaClient } from './ollama';
 import { OpenAIClient } from './openai';
@@ -31,7 +32,7 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   openai: {
     kind: 'openai',
     label: 'OpenAI',
-    description: 'OpenAI API (Chat Completions).',
+    description: msg('OpenAI API (Chat Completions).'),
     defaultBaseUrl: 'https://api.openai.com/v1',
     apiFormat: 'openai',
     requiresApiKey: true,
@@ -42,7 +43,7 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   anthropic: {
     kind: 'anthropic',
     label: 'Anthropic',
-    description: 'Claude models via the Anthropic Messages API.',
+    description: msg('Claude models via the Anthropic Messages API.'),
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     apiFormat: 'anthropic',
     requiresApiKey: true,
@@ -53,7 +54,7 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   ollama: {
     kind: 'ollama',
     label: 'Ollama',
-    description: 'Local models served by Ollama.',
+    description: msg('Local models served by Ollama.'),
     defaultBaseUrl: 'http://localhost:11434',
     apiFormat: 'ollama',
     requiresApiKey: false,
@@ -64,7 +65,7 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   lmstudio: {
     kind: 'lmstudio',
     label: 'LM Studio',
-    description: 'Local models served by the LM Studio server.',
+    description: msg('Local models served by the LM Studio server.'),
     defaultBaseUrl: 'http://localhost:1234/v1',
     apiFormat: 'openai',
     requiresApiKey: false,
@@ -74,8 +75,8 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   },
   'openai-compatible': {
     kind: 'openai-compatible',
-    label: 'OpenAI-compatible',
-    description: 'Any server implementing /chat/completions (vLLM, llama.cpp, OpenRouter, Groq, …).',
+    label: msg('OpenAI-compatible'),
+    description: msg('Any server implementing /chat/completions (vLLM, llama.cpp, OpenRouter, Groq, …).'),
     defaultBaseUrl: 'http://localhost:8000/v1',
     apiFormat: 'openai',
     requiresApiKey: false,
@@ -85,8 +86,8 @@ export const PROVIDER_PRESETS: Record<ProviderKind, ProviderPreset> = {
   },
   custom: {
     kind: 'custom',
-    label: 'Custom HTTP endpoint',
-    description: 'Any HTTP endpoint speaking the OpenAI, Anthropic or Ollama wire format at a custom path.',
+    label: msg('Custom HTTP endpoint'),
+    description: msg('Any HTTP endpoint speaking the OpenAI, Anthropic or Ollama wire format at a custom path.'),
     defaultBaseUrl: 'http://localhost:8080',
     apiFormat: 'openai',
     requiresApiKey: false,
@@ -201,13 +202,18 @@ export async function testConnection(config: ProviderConfig, opts: CreateClientO
     }
     const model = opts.model || config.defaultModel;
     if (!model) {
-      return { ok: true, message: models ? `Connected – ${models.length} model(s) available. Select a model to finish setup.` : 'Connected. Select a model to finish setup.', latencyMs: Date.now() - started, models };
+      return {
+        ok: true,
+        message: models ? tn(models.length, 'Connected – {n} model available. Select a model to finish setup.', 'Connected – {n} models available. Select a model to finish setup.') : t('Connected. Select a model to finish setup.'),
+        latencyMs: Date.now() - started,
+        models,
+      };
     }
     let reply = '';
     for await (const ev of client.stream({ model, messages: [{ role: 'user', content: 'Reply with the single word: ready' }], maxTokens: 16, signal: opts.signal })) {
       if (ev.type === 'text') reply += ev.delta;
     }
-    return { ok: true, message: `Connected – ${model} replied "${reply.trim().slice(0, 40) || '(empty)'}".`, latencyMs: Date.now() - started, models };
+    return { ok: true, message: t('Connected – {model} replied “{reply}”.', { model, reply: reply.trim().slice(0, 40) || t('(empty)') }), latencyMs: Date.now() - started, models };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err), latencyMs: Date.now() - started };
   }

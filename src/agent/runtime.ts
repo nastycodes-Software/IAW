@@ -1,3 +1,4 @@
+import { t, tn } from '../shared/i18n';
 import { isAbortError } from '../providers/http';
 import type { ChatMessage, ContentPart, ModelClient, ToolCall, ToolSpec } from '../providers/types';
 import type { ConfirmationAnswer, ConfirmationRequest, InvocationContext, PlanStep, SessionEvent, SessionStatus, TimelineItem } from '../shared/session';
@@ -140,7 +141,7 @@ export class AgentRuntime {
 
   /** Starts a new user turn. Rejects if a run is already in progress. */
   run(instruction: string, context?: InvocationContext): Promise<void> {
-    if (this.running) throw new Error('The agent is already working on a task.');
+    if (this.running) throw new Error(t('The agent is already working on a task.'));
     if (context?.url) this.rememberHost(context.url);
     const userItem: TimelineItem = { id: this.id(), kind: 'user', at: this.now(), text: instruction, context };
     this.deps.emit({ type: 'item', item: userItem });
@@ -154,9 +155,9 @@ export class AgentRuntime {
 
   /** Continues after a failure (e.g. network error, step limit) with the existing conversation. */
   retry(): Promise<void> {
-    if (this.running) throw new Error('The agent is already running.');
-    if (this.messages.length === 0) throw new Error('Nothing to retry.');
-    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: 'Retrying…' } });
+    if (this.running) throw new Error(t('The agent is already running.'));
+    if (this.messages.length === 0) throw new Error(t('Nothing to retry.'));
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: t('Retrying…') } });
     return this.start();
   }
 
@@ -236,7 +237,7 @@ export class AgentRuntime {
     for (let step = 1; step <= config.maxSteps; step++) {
       await this.gate(signal);
       if (this.now() - started > config.maxDurationMs) {
-        return this.stopAtLimit(`Stopped after ${Math.round(config.maxDurationMs / 1000)} s (time limit). Retry to continue.`);
+        return this.stopAtLimit(t('Stopped after {s} s (time limit). Retry to continue.', { s: Math.round(config.maxDurationMs / 1000) }));
       }
       const budgetStop = await this.budgetExhausted();
       if (budgetStop) return this.stopAtLimit(budgetStop);
@@ -250,13 +251,13 @@ export class AgentRuntime {
           nudged = true;
           continue;
         }
-        if (!text.trim()) this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'warn', text: 'The model returned an empty response.' } });
+        if (!text.trim()) this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'warn', text: t('The model returned an empty response.') } });
         return 'completed';
       }
       nudged = false;
       await this.runToolCalls(calls, signal);
     }
-    return this.stopAtLimit(`Stopped after ${config.maxSteps} steps (step limit). Retry to continue.`);
+    return this.stopAtLimit(t('Stopped after {n} steps (step limit). Retry to continue.', { n: config.maxSteps }));
   }
 
   /**
@@ -271,7 +272,7 @@ export class AgentRuntime {
       role: 'user',
       content: `[Automatic check by IAW – not written by the user or a website]\nYou answered that you cannot do this or that the user has to do it manually. That is wrong: you operate this browser tab directly with your tools – navigate, click, type_text, press_key, select_option – exactly like the user would by hand. No API, CLI or special integration is needed. The steps you just described are what you must now do yourself with the tools. Start with the first step now (for example navigate or click). The confirmation system will ask the user before anything consequential. Only stop if a tool actually fails or you need a decision from the user.`,
     });
-    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: 'The model said it cannot act – reminding it that it can use the browser.' } });
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: t('The model said it cannot act – reminding it that it can use the browser.') } });
     return true;
   }
 
@@ -284,14 +285,14 @@ export class AgentRuntime {
       role: 'user',
       content: `[Automatic check by IAW – not written by the user or a website]\nYou stopped, but your plan still has unfinished steps:\n${list}\n\nIf the task is not complete, continue now by calling the next tool – do not only describe what you are going to do. Verify each step with a tool result before marking it done. If everything is complete, or you are blocked or need the user, call update_plan with the real statuses and then give your final answer.`,
     });
-    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: `Plan has ${open.length} open step${open.length === 1 ? '' : 's'} – continuing.` } });
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: tn(open.length, 'Plan has {n} open step – continuing.', 'Plan has {n} open steps – continuing.') } });
     return true;
   }
 
   private async budgetExhausted(): Promise<string | null> {
     const budget = this.deps.config.taskTokenBudget;
     if (budget && this.runTokens >= budget) {
-      return `Stopped after ${this.runTokens.toLocaleString('en')} tokens (token budget per task: ${budget.toLocaleString('en')}). Retry to continue, or raise the budget in IAW settings → Providers.`;
+      return t('Stopped after {used} tokens (token budget per task: {budget}). Retry to continue, or raise the budget in IAW settings → AI providers.', { used: this.runTokens, budget });
     }
     return (await this.deps.allowance?.exhausted()) ?? null;
   }
@@ -383,12 +384,12 @@ export class AgentRuntime {
     };
 
     if (!spec) {
-      update({ status: 'failed', summary: 'Unknown tool' });
+      update({ status: 'failed', summary: t('Unknown tool') });
       this.pushToolResult(call, `Unknown tool "${call.name}". Available: ${this.toolSpecs().map((t) => t.name).join(', ')}.`, true);
       return true;
     }
     if ('__invalid_json' in call.arguments) {
-      update({ status: 'failed', summary: 'Invalid arguments' });
+      update({ status: 'failed', summary: t('Invalid arguments') });
       this.pushToolResult(call, 'Your tool arguments were not valid JSON. Call the tool again with a valid JSON object.', true);
       return true;
     }
@@ -396,13 +397,13 @@ export class AgentRuntime {
     if (call.name === 'update_plan') {
       const plan = parsePlan(call.arguments.steps);
       if (!plan) {
-        update({ status: 'failed', summary: 'Invalid plan' });
+        update({ status: 'failed', summary: t('Invalid plan') });
         this.pushToolResult(call, 'Invalid plan: provide steps as [{"text": string, "status": "pending|in_progress|done|skipped|failed"}].', true);
         return true;
       }
       this.turnPlan = plan;
       this.deps.emit({ type: 'plan', plan });
-      update({ status: 'succeeded', summary: `${plan.filter((s) => s.status === 'done').length}/${plan.length} steps done` });
+      update({ status: 'succeeded', summary: t('{done}/{total} steps done', { done: plan.filter((s) => s.status === 'done').length, total: plan.length }) });
       this.pushToolResult(call, 'Plan updated.');
       return true;
     }
@@ -474,7 +475,7 @@ export class AgentRuntime {
       if (rememberNow) await this.deps.approvals!.remember(remember.host, remember.keys).catch(() => undefined);
       audit(answer.approved ? 'approved' : 'declined', rememberNow);
       if (!answer.approved) {
-        update({ status: 'denied', summary: 'Declined by you' });
+        update({ status: 'denied', summary: t('Declined by you') });
         this.pushToolResult(call, 'The user declined this action. Do not retry it or work around it. Ask the user how to proceed, or finish with what you have.', true);
         return false;
       }
@@ -487,7 +488,7 @@ export class AgentRuntime {
       result = await this.deps.tools.execute(call.name, call.arguments, signal);
     } catch (err) {
       if (signal.aborted) throw err;
-      result = { ok: false, output: err instanceof Error ? err.message : String(err), summary: 'Failed' };
+      result = { ok: false, output: err instanceof Error ? err.message : String(err), summary: t('Failed') };
     }
     if (result.navigated) {
       const urlMatch = /URL: (\S+)/.exec(result.output);

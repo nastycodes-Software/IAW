@@ -1,6 +1,6 @@
 # Roadmap & status
 
-_Last updated: 2026-12-16 · Version 0.1.0_
+_Last updated: 2026-12-17 · Version 0.1.0_
 
 **Status legend:** ✅ verified by a named automated test · 🟡 implemented, not verified against the live service · ⬜ planned
 
@@ -19,6 +19,7 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 | Multi-tab tasks: background tabs in a task tab group, tab-qualified refs | ✅ | `multi-tab.spec.ts`, `frames.test.ts` |
 | Settings persistence and validation | ✅ | `agent.spec.ts`, `settings.test.ts` |
 | Light and dark themes, reduced motion | ✅ | `screens.spec.ts` (visual review) |
+| Interface in English and German (automatic or chosen), manifest texts localised | ✅ | `i18n.spec.ts`, `i18n.test.ts` (every string translated, placeholders match) |
 
 ### Page tools
 
@@ -68,4 +69,6 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | UI localisation (starting with German) | Risk keywords already cover English and German |
+| 1 | Live verification with Anthropic and OpenAI keys (wire format, prompt caching, vision) | The 🟡 rows above are unit-tested only |
+| 2 | File uploads (`<input type=file>`) from files the user picks | Common in forms; today the user has to do it by hand |
+| 3 | More interface languages | The dictionary format and the completeness test are in place; each language is one file |
