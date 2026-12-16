@@ -1,5 +1,5 @@
 import type { InvocationContext, SessionEvent, SessionState, SessionSummary } from './session';
-import type { PageToolRequest, RepostFrameTokensRequest } from './tools';
+import type { FramePointRequest, PageToolRequest, RepostFrameTokensRequest, TrustedAction } from './tools';
 
 export const SESSION_PORT = 'iaw.session';
 
@@ -34,7 +34,9 @@ export type RuntimeRequest =
   /** Invocation hotkey pressed inside a subframe: open IAW in the top frame. */
   | { type: 'iaw.invokeTop' }
   /** A subframe reports the token its parent gave it (sender.frameId identifies the frame). */
-  | { type: 'iaw.frameToken'; token: string };
+  | { type: 'iaw.frameToken'; token: string }
+  /** A page tool asks for trusted input while IAW performs an action (sender.tab/frameId identify the frame). */
+  | { type: 'iaw.trustedInput'; action: TrustedAction };
 
 /** Background → content script. */
-export type ContentRequest = PageToolRequest | RepostFrameTokensRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean };
+export type ContentRequest = PageToolRequest | RepostFrameTokensRequest | FramePointRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean };

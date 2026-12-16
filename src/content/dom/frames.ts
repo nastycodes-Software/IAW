@@ -1,5 +1,6 @@
 import { walkElements } from './refs';
-import { collapse, isOwnUi, isRendered } from './semantics';
+import type { FramePointResponse } from '../../shared/tools';
+import { collapse, deepElementFromPoint, describeElement, isOwnUi, isRendered } from './semantics';
 
 /**
  * Frame identity for page tools. Each frame runs its own content script and
@@ -46,6 +47,29 @@ export function repostFrameTokens() {
     const token = isFrameElement(el) ? tokens.get(el) : undefined;
     if (token) post(el as HTMLIFrameElement, token);
   }
+}
+
+function frameElementForToken(token: string): HTMLIFrameElement | HTMLFrameElement | null {
+  for (const el of walkElements(document.documentElement)) if (isFrameElement(el) && tokens.get(el) === token) return el;
+  return null;
+}
+
+/**
+ * Parent side of trusted input in subframes: where the point (x, y) of the
+ * frame behind `token` lies in this document's viewport, provided it is
+ * visible there and not covered by something else.
+ */
+export function framePoint(token: string, x: number, y: number): FramePointResponse {
+  const el = frameElementForToken(token);
+  if (!el) return { found: false };
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const px = r.left + el.clientLeft + parseFloat(cs.paddingLeft || '0') + x;
+  const py = r.top + el.clientTop + parseFloat(cs.paddingTop || '0') + y;
+  if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) return { found: true, error: 'the element is outside the visible part of its iframe' };
+  const hit = deepElementFromPoint(px, py);
+  if (hit && hit !== el) return { found: true, error: `the iframe is covered by ${isOwnUi(hit) ? 'IAW itself' : describeElement(hit)} at that point` };
+  return { found: true, x: px, y: py };
 }
 
 /** Child side: forwards a token from the parent document to the background. */

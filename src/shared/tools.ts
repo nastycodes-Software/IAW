@@ -75,6 +75,37 @@ export interface RepostFrameTokensRequest {
   type: 'iaw.repostFrameTokens';
 }
 
+/**
+ * Asks a frame where the iframe with `token` shows the point (x, y) of its
+ * own viewport, in the asking frame's viewport. Used to map a subframe's
+ * coordinates to the top frame for trusted input.
+ */
+export interface FramePointRequest {
+  type: 'iaw.framePoint';
+  token: string;
+  x: number;
+  y: number;
+}
+
+export type FramePointResponse = { found: false } | { found: true; x: number; y: number } | { found: true; error: string };
+
+export interface KeyModifiers {
+  ctrl: boolean;
+  alt: boolean;
+  shift: boolean;
+  meta: boolean;
+}
+
+/**
+ * Input the content script asks the background to perform as trusted browser
+ * input (chrome.debugger). Coordinates are in the asking frame's viewport.
+ */
+export type TrustedAction =
+  | { kind: 'click'; x: number; y: number }
+  | { kind: 'hover'; x: number; y: number }
+  | { kind: 'insertText'; text: string }
+  | { kind: 'key'; key: string; code: string; keyCode: number; mods: KeyModifiers };
+
 export type PageToolResponse =
   | { ok: true; result: ToolResult }
   | { ok: true; preflight: ToolPreflight }

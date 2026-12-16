@@ -75,7 +75,19 @@ Actions mimic real user input closely enough for React, Vue, Angular and similar
 - **Keys:** the keyboard events are dispatched, and the browser's default actions are emulated where synthetic events have none. For example, Enter in a form calls `requestSubmit()`, which keeps native validation.
 - **Selects and checkboxes:** options match by label or value. Checkboxes hidden behind a custom visual are toggled through their label.
 
-Synthetic events have `isTrusted = false`, and a few sites reject them. See the [roadmap](../roadmap.md).
+### Trusted input (opt-in)
+
+Synthetic events have `isTrusted = false`, and a few sites reject them. With **trusted input** turned on, the final input goes through `chrome.debugger` instead ([ADR 0010](../adr/0010-opt-in-trusted-input-via-debugger.md)). Everything before it stays in the page: resolving the ref, scrolling, the hit test, and effect observation.
+
+| Action | Trusted input |
+| --- | --- |
+| `click`, `set_checked` | Mouse move, press and release at the element's centre |
+| `hover` | Mouse move |
+| `type_text` | The field's content is selected (or the caret set to its end with `append`), then `Input.insertText`. An empty text sends Delete. |
+| `press_key` | `Input.dispatchKeyEvent`; the browser performs the default action itself |
+| `select_option` | Stays synthetic |
+
+In a subframe, the content script sends its own viewport coordinates. The background maps them to the top frame by asking each enclosing document where its iframe shows that point (`iaw.framePoint`). That document also checks that the point is visible there and not covered. A point covered by IAW's own UI is never clicked for real. If trusted input is unavailable, the action uses synthetic events and the result says why.
 
 ## Effect verification
 

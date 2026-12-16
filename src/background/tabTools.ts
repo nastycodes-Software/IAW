@@ -1,9 +1,11 @@
 import type { ToolHost } from '../agent/runtime';
 import { ACTION_TOOLS } from '../agent/toolDefs';
 import type { ContentRequest } from '../shared/messages';
-import type { FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
+import type { FramePointResponse, FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import { createLogger } from '../shared/logger';
+import { loadSettings } from '../platform/settingsStore';
 import { labelFrameMatches, originOf, refPrefixFor, spliceFrames, targetFrame } from './frames';
+import { TrustedInput } from './trustedInput';
 
 const log = createLogger('tools');
 const TOOL_TIMEOUT_MS = 45_000;
@@ -14,6 +16,8 @@ const MAX_FRAMES = 10;
 /** Characters of child-frame outlines added to one get_page. */
 const FRAME_BUDGET = 16_000;
 const MAX_FIND_MATCHES = 25;
+/** Page tools that may ask for trusted input while they run. */
+const INPUT_TOOLS = new Set(['click', 'hover', 'type_text', 'press_key', 'set_checked']);
 
 export function isScriptableUrl(url: string | undefined): boolean {
   return !!url && /^https?:\/\//i.test(url) && !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(url);
@@ -88,6 +92,47 @@ export function recordFrameToken(tabId: number, frameId: number, token: string) 
 export function forgetFrameTokens(tabId: number) {
   for (const [token, f] of frameTokens) if (f.tabId === tabId) frameTokens.delete(token);
 }
+
+/** The newest token a frame reported (a frame may have been announced more than once). */
+function tokenOfFrame(tabId: number, frameId: number): string | null {
+  let found: string | null = null;
+  for (const [token, f] of frameTokens) if (f.tabId === tabId && f.frameId === frameId) found = token;
+  return found;
+}
+
+/**
+ * Maps a point in a subframe's viewport to the top frame's viewport by asking
+ * the frame that holds the iframe, level by level. Each level also checks
+ * that the point is visible and not covered in that document.
+ */
+export async function pointInTopFrame(tabId: number, frameId: number, x: number, y: number): Promise<{ x: number; y: number }> {
+  let point = { x, y };
+  for (let hop = 0; frameId !== 0; hop++) {
+    if (hop > MAX_FRAME_DEPTH) throw new Error('the iframe is nested too deeply');
+    const token = tokenOfFrame(tabId, frameId);
+    if (!token) throw new Error('the position of this iframe is unknown');
+    const others = [...frameTokens.values()].filter((f) => f.tabId === tabId && f.frameId !== frameId && f.frameId !== 0).map((f) => f.frameId);
+    let parent: { frameId: number; res: Extract<FramePointResponse, { found: true }> } | null = null;
+    for (const candidate of [0, ...new Set(others)]) {
+      const msg: ContentRequest = { type: 'iaw.framePoint', token, x: point.x, y: point.y };
+      const res = (await chrome.tabs.sendMessage(tabId, msg, { frameId: candidate }).catch(() => null)) as FramePointResponse | null;
+      if (res?.found) {
+        parent = { frameId: candidate, res };
+        break;
+      }
+    }
+    if (!parent) throw new Error('the iframe holding the element was not found');
+    if ('error' in parent.res) throw new Error(parent.res.error);
+    point = { x: parent.res.x, y: parent.res.y };
+    frameId = parent.frameId;
+  }
+  return point;
+}
+
+export const trustedInput = new TrustedInput({
+  enabled: async () => (await loadSettings()).agent.trustedInput,
+  toTopFrame: pointInTopFrame,
+});
 
 interface ChildFrame {
   frameId: number;
@@ -305,7 +350,8 @@ export class TabToolHost implements ToolHost {
     try {
       if (name === 'get_page') return await this.getPage(args);
       if (name === 'find') return await this.find(args);
-      const { res, frameId } = await this.callPage(name, args, startFrame);
+      const call = () => this.callPage(name, args, startFrame);
+      const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(this.tabId, call) : await call();
       if (!('result' in res)) throw new Error('Unexpected response from page.');
       const result = res.result;
       if (frameId !== 0 && ACTION_TOOLS.has(name)) {

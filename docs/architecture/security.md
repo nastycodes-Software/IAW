@@ -87,8 +87,18 @@ Signals can only *raise* caution. Search forms are exempt from `submit`, so sear
 | `storage` | Non-secret settings |
 | `sidePanel` | The workspace |
 | `declarativeNetRequestWithHostAccess` | Session-scoped Origin stripping for local model servers |
+| `debugger` (optional) | Trusted input. Requested only when the user turns it on, and given back when they turn it off |
 
-IAW does not request `debugger`, `cookies`, `history`, `downloads` or `webRequest`.
+IAW does not request `cookies`, `history`, `downloads` or `webRequest`.
+
+### Trusted input
+
+With the optional `debugger` permission, IAW sends clicks, text and keys as real browser input ([ADR 0010](../adr/0010-opt-in-trusted-input-via-debugger.md)). Safeguards:
+
+- **Gated by actions.** The background performs trusted input only while it runs a page action for that tab. The policy and any approval come first, as for synthetic input.
+- **Not reachable from pages.** Requests come from IAW's content script over `chrome.runtime`, which page scripts cannot use. The background takes the tab and frame from `sender`, which pages cannot forge.
+- **Short attachment.** The debugger detaches 15 s after the last input, when the tab closes, and when the setting is turned off. While it is attached, the browser shows its debugging bar. Cancelling that bar stops trusted input for that tab for 5 minutes.
+- **No blind clicks.** The hit test runs before every click. In subframes, each enclosing document confirms that its iframe is visible and not covered at that point.
 
 ## Data handling
 
@@ -98,7 +108,7 @@ IAW does not request `debugger`, `cookies`, `history`, `downloads` or `webReques
 
 ## Known limitations
 
-- Synthetic events are distinguishable from real input (`isTrusted = false`).
+- Without trusted input, synthetic events are distinguishable from real input (`isTrusted = false`).
 - Closed shadow roots are not inspected. Inside iframes, effects outside the acting frame are not observed.
 - Native `alert` / `confirm` dialogs block the page until the user closes them.
 - Keyword classification can miss unusual wording. Critical signals from field types (password, payment autocomplete) do not depend on wording.

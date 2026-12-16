@@ -99,6 +99,9 @@ function AgentSection({ s }: { s: Settings }) {
           <Switch label="Allow screenshots" checked={s.agent.allowScreenshots} onChange={(v) => save((d) => void (d.agent.allowScreenshots = v))} />
         </Row>
       </Group>
+      <Group title="Input">
+        <TrustedInputRow enabled={s.agent.trustedInput} />
+      </Group>
       <Group title="Custom instructions">
         <div className="py-4">
           <Textarea
@@ -113,6 +116,53 @@ function AgentSection({ s }: { s: Settings }) {
         </div>
       </Group>
     </Section>
+  );
+}
+
+const DEBUGGER: chrome.permissions.Permissions = { permissions: ['debugger'] };
+
+/**
+ * Trusted input needs the optional "debugger" permission. It is requested
+ * when the switch is turned on (a user gesture) and given back when it is
+ * turned off.
+ */
+function TrustedInputRow({ enabled }: { enabled: boolean }) {
+  const [granted, setGranted] = useState<boolean | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void chrome.permissions.contains(DEBUGGER).then(setGranted);
+  }, [enabled]);
+  const toggle = (on: boolean) => {
+    setError('');
+    if (!on) {
+      save((d) => void (d.agent.trustedInput = false));
+      void chrome.permissions.remove(DEBUGGER).catch(() => false).then(() => setGranted(false));
+      return;
+    }
+    // Must run synchronously inside the click, or the browser refuses the request.
+    chrome.permissions.request(DEBUGGER).then(
+      (ok) => {
+        setGranted(ok);
+        if (ok) save((d) => void (d.agent.trustedInput = true));
+        else setError('The browser permission was not granted, so trusted input stays off.');
+      },
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err)),
+    );
+  };
+  return (
+    <>
+      <Row
+        title="Trusted input"
+        description="Clicks, typing and key presses arrive as real user input, for sites that ignore simulated events. Uses the browser's debugger permission: while IAW acts, the browser shows a bar saying that IAW is debugging the tab."
+      >
+        <Switch label="Trusted input" checked={enabled && granted !== false} onChange={toggle} />
+      </Row>
+      {(error || (enabled && granted === false)) && (
+        <p role="alert" className="pb-3 text-xs text-danger">
+          {error || 'The debugger permission was removed. Turn trusted input off and on again to grant it.'}
+        </p>
+      )}
+    </>
   );
 }
 

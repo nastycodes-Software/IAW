@@ -117,6 +117,29 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Clicked twice. Recovered: ${/re-located/.test(lastText) ? 'yes' : 'no'}.` };
   }
 
+  if (firstUser.includes('clear the access code')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) return { calls: [{ name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Access code'), text: '' } }] };
+    return { text: /Field value is now ""/.test(lastText) ? 'Cleared.' : `Not cleared: ${lastText.slice(0, 200)}` };
+  }
+
+  if (firstUser.includes('strict site')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'click', arguments: { ref: refOf(lastText, 'button', 'Trusted only') } },
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Access code'), text: 'XYZ-42' } },
+          { name: 'press_key', arguments: { ref: refOf(lastText, 'textbox', 'Access code'), key: 'Enter' } },
+          { name: 'click', arguments: { ref: refOf(lastText, 'button', 'Frame button') } },
+          { name: 'wait_for', arguments: { text: 'frame click', seconds: 3 } },
+          { name: 'read_text', arguments: {} },
+        ],
+      };
+    }
+    return { text: `Status: ${lastText.split('\n').find((l) => /click/i.test(l))?.trim() ?? '(none)'}` };
+  }
+
   if (firstUser.includes('second page')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) return { calls: [{ name: 'click', arguments: { ref: refOf(lastText, 'link', 'Go to page two') } }] };

@@ -6,7 +6,7 @@ import type { Settings } from '../shared/settings';
 import { localEndpointHosts } from '../shared/localEndpoints';
 import { PROVIDER_PRESETS } from '../providers/registry';
 import { SessionManager } from './sessions';
-import { ensureContentScript, forgetFrameTokens, isScriptableUrl, recordFrameToken } from './tabTools';
+import { ensureContentScript, forgetFrameTokens, isScriptableUrl, recordFrameToken, trustedInput } from './tabTools';
 
 const log = createLogger('bg');
 const sessions = new SessionManager();
@@ -68,6 +68,7 @@ async function init() {
 void init();
 onSettingsChanged((s) => {
   setLogLevel(s.logging.level);
+  if (!s.agent.trustedInput) void trustedInput.release();
   void applyLocalEndpointRules(s).catch((err: unknown) => log.warn('dnr rules failed', err));
 });
 
@@ -92,6 +93,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 // ---------- tabs ----------
 chrome.tabs.onRemoved.addListener((tabId) => {
   forgetFrameTokens(tabId);
+  void trustedInput.release(tabId);
   sessions.onTabRemoved(tabId);
 });
 chrome.tabs.onUpdated.addListener((tabId, info) => {
@@ -134,6 +136,11 @@ chrome.runtime.onMessage.addListener((msg: RuntimeRequest, sender, sendResponse)
     case 'iaw.frameToken':
       if (sender.tab?.id !== undefined && sender.frameId) recordFrameToken(sender.tab.id, sender.frameId, msg.token);
       return false;
+    case 'iaw.trustedInput': {
+      const tabId = sender.tab?.id;
+      if (tabId === undefined) return false;
+      return reply(trustedInput.perform(tabId, sender.frameId ?? 0, msg.action).then(() => ({ ok: true })));
+    }
     case 'iaw.invokeTop': {
       const tabId = sender.tab?.id;
       if (tabId === undefined || !sender.frameId) return false;

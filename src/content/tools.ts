@@ -1,5 +1,6 @@
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
-import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, typeText } from './dom/actions';
+import type { TrustedAction } from '../shared/tools';
+import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, useTrustedInput } from './dom/actions';
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
 import { describeEffects, withEffects } from './dom/observe';
@@ -17,6 +18,8 @@ export interface PageToolEnv {
   redactValues: () => boolean;
   /** Set when this outline is spliced into a parent frame's get_page. */
   embedded?: { maxChars: number };
+  /** Delivers input as trusted browser input; set when the user turned trusted input on. */
+  trustedInput?: (action: TrustedAction) => Promise<void>;
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -246,7 +249,11 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
 export async function handleToolRequest(env: PageToolEnv, name: string, args: Record<string, unknown>, preflight: boolean): Promise<PageToolResponse> {
   try {
     if (preflight) return { ok: true, preflight: await preflightTool(env, name, args) };
-    return { ok: true, result: await runPageTool(env, name, args) };
+    useTrustedInput(env.trustedInput ?? null);
+    const result = await runPageTool(env, name, args);
+    const note = trustedInputNote();
+    if (note) result.output += `\n(${note})`;
+    return { ok: true, result };
   } catch (err) {
     if (err instanceof Delegate) return { ok: true, delegate: { token: err.token, args: err.args } };
     if (err instanceof ToolInputError || err instanceof ActionError) {
@@ -254,5 +261,7 @@ export async function handleToolRequest(env: PageToolEnv, name: string, args: Re
       return { ok: true, result: { ok: false, output: err.message, summary: err.message.length > 80 ? `${err.message.slice(0, 79)}…` : err.message } };
     }
     return { ok: false, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
+  } finally {
+    useTrustedInput(null);
   }
 }

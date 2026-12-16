@@ -10,6 +10,7 @@ import {
   isRendered,
   tagOf,
 } from './semantics';
+import type { KeyModifiers, TrustedAction } from '../../shared/tools';
 
 /** Low-level page interactions using native DOM APIs. Throw ActionError with actionable messages. */
 
@@ -21,6 +22,46 @@ export class ActionError extends Error {
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+// ---------- trusted input ----------
+
+export type TrustedInputPort = (action: TrustedAction) => Promise<void>;
+
+/**
+ * Set by the tool host for the duration of one page tool when the user turned
+ * trusted input on. Each action first tries the port; if it fails, the action
+ * falls back to synthetic events and the reason is kept for the tool result.
+ */
+let trustedPort: TrustedInputPort | null = null;
+let trustedNote = '';
+
+export function useTrustedInput(port: TrustedInputPort | null) {
+  trustedPort = port;
+  trustedNote = '';
+}
+
+/** Why trusted input was not used in the current tool, if it was wanted. */
+export const trustedInputNote = () => trustedNote;
+
+const canUseTrusted = () => trustedPort !== null;
+
+async function viaTrusted(action: TrustedAction): Promise<boolean> {
+  if (!trustedPort) return false;
+  try {
+    await trustedPort(action);
+    return true;
+  } catch (err) {
+    trustedNote = `Trusted input was not available (${err instanceof Error ? err.message : String(err)}); synthetic events were used instead.`;
+    trustedPort = null;
+    return false;
+  }
+}
+
+/** Real input lands on whatever is at the point: never let it hit IAW's own UI. */
+function pointIsFree(x: number, y: number): boolean {
+  const hit = deepElementFromPoint(x, y);
+  return !hit || !isOwnUi(hit);
+}
 
 export async function scrollIntoViewIfNeeded(el: Element) {
   const r = el.getBoundingClientRect();
@@ -62,6 +103,7 @@ export async function click(el: Element): Promise<void> {
   await scrollIntoViewIfNeeded(el);
   const target = hitTarget(el);
   const { x, y } = center(el);
+  if (canUseTrusted() && pointIsFree(x, y) && (await viaTrusted({ kind: 'click', x, y }))) return;
   const pointer = (type: string, buttons: number) =>
     target.dispatchEvent(new PointerEvent(type, { ...mouseInit(x, y, { buttons }), pointerId: 1, pointerType: 'mouse', isPrimary: true }));
   pointer('pointerover', 0);
@@ -82,6 +124,7 @@ export async function hover(el: Element): Promise<void> {
   prepare(el);
   await scrollIntoViewIfNeeded(el);
   const { x, y } = center(el);
+  if (canUseTrusted() && pointIsFree(x, y) && (await viaTrusted({ kind: 'hover', x, y }))) return;
   for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']) {
     const bubbles = !type.endsWith('enter');
     const Ctor = type.startsWith('pointer') ? PointerEvent : MouseEvent;
@@ -130,6 +173,7 @@ export async function typeText(target: Element, text: string, append = false): P
   if (isDisabled(el)) throw new ActionError(`${describeElement(el)} is disabled.`);
   await scrollIntoViewIfNeeded(el);
   el.focus({ preventScroll: true });
+  if (canUseTrusted() && (await typeTrusted(el, text, append))) return el;
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
     const next = append ? el.value + text : text;
     el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, composed: true, inputType: 'insertText', data: text }));
@@ -158,17 +202,40 @@ export async function typeText(target: Element, text: string, append = false): P
   return el;
 }
 
+/** Selects what typing should replace (everything, or nothing with the caret at the end). */
+function selectForTyping(el: HTMLElement, append: boolean) {
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    if (!append) return el.select();
+    try {
+      el.setSelectionRange(el.value.length, el.value.length);
+    } catch {
+      /* email/number inputs have no selection API; the caret already sits at the end after focus */
+    }
+    return;
+  }
+  const sel = getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  if (append) range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+/** Types through trusted input. False if trusted input became unavailable (nothing was changed then). */
+async function typeTrusted(el: HTMLElement, text: string, append: boolean): Promise<boolean> {
+  selectForTyping(el, append);
+  if (text) return viaTrusted({ kind: 'insertText', text });
+  if (append) return true;
+  return viaTrusted({ kind: 'key', ...keyInfo('Delete'), mods: NO_MODS });
+}
+
 export function currentValue(el: HTMLElement): string {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return el.value;
   return el.innerText;
 }
 
-interface Modifiers {
-  ctrl: boolean;
-  alt: boolean;
-  shift: boolean;
-  meta: boolean;
-}
+type Modifiers = KeyModifiers;
 const NO_MODS: Modifiers = { ctrl: false, alt: false, shift: false, meta: false };
 
 const KEY_ALIASES: Record<string, string> = {
@@ -217,6 +284,8 @@ function codeFor(key: string): string {
   return key;
 }
 
+const keyInfo = (key: string) => ({ key, code: codeFor(key), keyCode: keyCodeFor(key) });
+
 function keyCodeFor(key: string): number {
   const map: Record<string, number> = { Enter: 13, Escape: 27, Tab: 9, ' ': 32, Backspace: 8, Delete: 46, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
   return map[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0);
@@ -241,6 +310,8 @@ export async function pressKey(spec: string, target?: Element): Promise<Element>
     prepare(target);
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
+  // Real key presses go to the focused element, and the browser performs their default actions itself.
+  if (canUseTrusted() && (await viaTrusted({ kind: 'key', ...keyInfo(key), mods }))) return el;
   const notPrevented = keyboard(el, 'keydown', key, mods);
   if (key.length === 1 || key === 'Enter') keyboard(el, 'keypress', key, mods);
 

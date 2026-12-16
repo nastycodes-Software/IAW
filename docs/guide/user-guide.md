@@ -57,10 +57,14 @@ The risk categories are: submitting forms, sending messages, purchases, payments
 | Section | Contents |
 | --- | --- |
 | AI providers | Add, test and select providers and models |
-| Agent & safety | Autonomy, risk categories, step and time limits, custom instructions, screenshots |
+| Agent & safety | Autonomy, risk categories, step and time limits, custom instructions, screenshots, trusted input |
 | Shortcuts & cursor | In-page shortcut, where the bar opens, target highlight, agent cursor |
 | Privacy & context | What context is sent to the model (page, selection, target), form-value redaction, disabled sites |
 | Appearance | Theme (system, light or dark), accent colour, reduced motion |
 | History & data | Retention and session limit, clearing history |
+
+### Trusted input
+
+A few sites ignore simulated clicks and typing. Turn on **Agent & safety → Input → Trusted input** to have IAW act through the browser's debugger instead. The browser asks for the permission when you turn it on. While IAW acts, it shows a bar saying that IAW is debugging the browser. Closing that bar, or having DevTools open on the tab, makes IAW fall back to simulated input. Turning the setting off gives the permission back.
 
 All data stays in your browser profile. API keys are stored separately from other settings and are never readable by web pages.

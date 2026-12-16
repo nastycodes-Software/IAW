@@ -32,6 +32,7 @@ Each test starts a fresh persistent browser profile, loads `dist/` as an extensi
 | --- | --- |
 | `dom-tools.spec.ts` | Snapshots, typing into framework inputs, selects, hidden checkboxes, Enter-to-submit with validation, occlusion, stale refs, find / read / scroll / wait |
 | `agent.spec.ts` | Hotkey → overlay → multi-step task → approval → verified result; declining; injection; navigation mid-task; ref recovery; settings; Origin stripping; side panel |
+| `trusted-input.spec.ts` | Trusted input against a page that ignores synthetic events: click, typing, Enter, clearing, a click in a cross-origin iframe, and the fallback without permission. The `grantDebugger` fixture option loads a copy of `dist/` whose manifest requires `debugger`, because a permission prompt cannot be answered from a test. |
 
 **The mock model.** `tests/e2e/server.ts` serves the fixture pages from `tests/e2e/fixtures/` and an OpenAI-compatible `/v1/chat/completions` endpoint. A small scripted "brain" picks the next tool call from the instruction and from the previous tool results. This exercises streaming, native tool calls, the policy and the verification path deterministically. Paths under `/strict/` reject `chrome-extension://` origins, to emulate strict local servers.
 

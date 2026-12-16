@@ -1,8 +1,9 @@
 import type { ContentRequest, RuntimeRequest } from '../shared/messages';
+import type { TrustedAction } from '../shared/tools';
 import { DEFAULT_SETTINGS, hotkeyMatches, isSiteDisabled, type Settings } from '../shared/settings';
 import { loadSettings, onSettingsChanged } from '../platform/settingsStore';
 import type { ContentBridge, OpenRequest, TargetInfo } from './bridge';
-import { isTopFrame, listenForFrameToken, repostFrameTokens } from './dom/frames';
+import { framePoint, isTopFrame, listenForFrameToken, repostFrameTokens } from './dom/frames';
 import { RefRegistry } from './dom/refs';
 import { describeElement, isOwnUi } from './dom/semantics';
 import { meaningfulTargetAt, selectionInfo } from './dom/text';
@@ -39,6 +40,12 @@ import { handleToolRequest } from './tools';
     void chrome.runtime.sendMessage(req).catch(() => undefined);
   });
   const indicator = new AgentIndicator();
+  /** Asks the background to deliver input as trusted browser input (see background/trustedInput.ts). */
+  const requestTrustedInput = async (action: TrustedAction): Promise<void> => {
+    const req: RuntimeRequest = { type: 'iaw.trustedInput', action };
+    const res = (await chrome.runtime.sendMessage(req)) as { ok: boolean; error?: string } | undefined;
+    if (!res?.ok) throw new Error(res?.error ?? 'the background did not answer');
+  };
   const pointer = { x: innerWidth / 2, y: innerHeight / 3 };
   const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -136,10 +143,19 @@ import { handleToolRequest } from './tools';
         sendResponse({ ok: true });
         return false;
       case 'iaw.tool': {
-        const env = { refs: registryFor(msg.refPrefix), indicator, redactValues: () => settings.privacy.redactFormValues, embedded: msg.embedded };
+        const env = {
+          refs: registryFor(msg.refPrefix),
+          indicator,
+          redactValues: () => settings.privacy.redactFormValues,
+          embedded: msg.embedded,
+          trustedInput: settings.agent.trustedInput ? requestTrustedInput : undefined,
+        };
         void handleToolRequest(env, msg.name, msg.args ?? {}, msg.preflight === true).then(sendResponse);
         return true;
       }
+      case 'iaw.framePoint':
+        sendResponse(framePoint(msg.token, msg.x, msg.y));
+        return false;
       case 'iaw.repostFrameTokens':
         repostFrameTokens();
         sendResponse({ ok: true });

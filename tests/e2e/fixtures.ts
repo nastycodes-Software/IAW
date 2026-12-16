@@ -1,5 +1,5 @@
 import { test as base, chromium, type BrowserContext, type Page, type Worker } from '@playwright/test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { startServer, type MockServer } from './server';
@@ -10,6 +10,12 @@ const BRAVE =
   'brave';
 
 export interface Fixtures {
+  /**
+   * Grants the optional "debugger" permission up front. A permission prompt
+   * cannot be answered from a test, so the extension is loaded from a copy of
+   * dist/ whose manifest lists it as a required permission.
+   */
+  grantDebugger: boolean;
   server: MockServer;
   context: BrowserContext;
   sw: Worker;
@@ -17,13 +23,23 @@ export interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  grantDebugger: [false, { option: true }],
   server: async ({}, use) => {
     const server = await startServer();
     await use(server);
     await server.close();
   },
-  context: async ({}, use) => {
-    const dist = resolve(import.meta.dirname, '../../dist');
+  context: async ({ grantDebugger }, use) => {
+    let dist = resolve(import.meta.dirname, '../../dist');
+    if (grantDebugger) {
+      const copy = mkdtempSync(join(tmpdir(), 'iaw-dist-'));
+      cpSync(dist, copy, { recursive: true });
+      const manifest = JSON.parse(readFileSync(join(copy, 'manifest.json'), 'utf8')) as { permissions: string[]; optional_permissions?: string[] };
+      manifest.permissions.push('debugger');
+      manifest.optional_permissions = manifest.optional_permissions?.filter((p) => p !== 'debugger');
+      writeFileSync(join(copy, 'manifest.json'), JSON.stringify(manifest));
+      dist = copy;
+    }
     const userDataDir = mkdtempSync(join(tmpdir(), 'iaw-e2e-'));
     const brave = process.env.IAW_BROWSER === 'brave';
     const context = await chromium.launchPersistentContext(userDataDir, {

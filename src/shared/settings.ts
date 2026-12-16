@@ -48,6 +48,12 @@ export interface Settings {
     confirm: Record<RiskCategory, boolean>;
     customInstructions: string;
     allowScreenshots: boolean;
+    /**
+     * Drive clicks, hovers, typing and key presses through chrome.debugger, so
+     * pages receive trusted (isTrusted) input. Needs the optional "debugger"
+     * permission; falls back to synthetic events when it is unavailable.
+     */
+    trustedInput: boolean;
   };
   shortcuts: {
     enabled: boolean;
@@ -100,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
     },
     customInstructions: '',
     allowScreenshots: true,
+    trustedInput: false,
   },
   shortcuts: {
     enabled: true,
@@ -197,6 +204,7 @@ export function normalizeSettings(raw: unknown): Settings {
       confirm,
       customInstructions: pick(agent.customInstructions, isStr, '').slice(0, 4000),
       allowScreenshots: pick(agent.allowScreenshots, isBool, d.agent.allowScreenshots),
+      trustedInput: pick(agent.trustedInput, isBool, d.agent.trustedInput),
     },
     shortcuts: {
       enabled: pick(shortcuts.enabled, isBool, d.shortcuts.enabled),
