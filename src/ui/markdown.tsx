@@ -57,6 +57,49 @@ function inline(text: string, keyBase: string): ReactNode[] {
   return out;
 }
 
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+
+interface ListEntry {
+  indent: number;
+  ordered: boolean;
+  start: number;
+  text: string;
+}
+
+const indentWidth = (ws: string) => ws.replace(/\t/g, '    ').length;
+
+/** Builds nested <ol>/<ul> from list lines: deeper-indented items become a sub-list of the item above. */
+function renderList(entries: ListEntry[], from: number, key: string): { node: ReactNode; next: number } {
+  const base = entries[from]!;
+  const items: ReactNode[] = [];
+  let i = from;
+  while (i < entries.length && entries[i]!.indent >= base.indent) {
+    const e = entries[i]!;
+    const itemKey = `${key}-${items.length}`;
+    i++;
+    let sub: ReactNode = null;
+    if (i < entries.length && entries[i]!.indent > e.indent) {
+      const r = renderList(entries, i, `${itemKey}s`);
+      sub = r.node;
+      i = r.next;
+    }
+    items.push(
+      <li key={itemKey}>
+        {inline(e.text, itemKey)}
+        {sub}
+      </li>,
+    );
+  }
+  const node = base.ordered ? (
+    <ol key={key} {...(base.start !== 1 ? { start: base.start } : {})}>
+      {items}
+    </ol>
+  ) : (
+    <ul key={key}>{items}</ul>
+  );
+  return { node, next: i };
+}
+
 export function Markdown({ text }: { text: string }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -85,14 +128,26 @@ export function Markdown({ text }: { text: string }) {
       i++;
       continue;
     }
-    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
-      const ordered = /^\s*\d+[.)]/.test(line);
-      const items: ReactNode[] = [];
-      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]!)) {
-        items.push(<li key={`${key}-${items.length}`}>{inline(lines[i]!.replace(/^\s*([-*+]|\d+[.)])\s+/, ''), `${key}-${items.length}`)}</li>);
-        i++;
+    if (LIST_ITEM.test(line)) {
+      const entries: ListEntry[] = [];
+      while (i < lines.length) {
+        const m = LIST_ITEM.exec(lines[i]!);
+        if (m) {
+          entries.push({ indent: indentWidth(m[1]!), ordered: /\d/.test(m[2]!), start: /\d/.test(m[2]!) ? parseInt(m[2]!, 10) : 1, text: m[3]! });
+          i++;
+        } else if (entries.length && /^\s+\S/.test(lines[i]!) && !/^\s*```/.test(lines[i]!)) {
+          // Indented continuation line of the previous item.
+          entries[entries.length - 1]!.text += ` ${lines[i]!.trim()}`;
+          i++;
+        } else if (!lines[i]!.trim() && i + 1 < lines.length && LIST_ITEM.test(lines[i + 1]!)) {
+          i++; // blank line between items of a loose list
+        } else break;
       }
-      blocks.push(ordered ? <ol key={key}>{items}</ol> : <ul key={key}>{items}</ul>);
+      for (let n = 0; n < entries.length; ) {
+        const r = renderList(entries, n, `${key}-${n}`);
+        blocks.push(r.node);
+        n = r.next;
+      }
       continue;
     }
     if (/^>\s?/.test(line)) {

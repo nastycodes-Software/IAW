@@ -36,6 +36,12 @@ describe('risk classification', () => {
     expect(r.level).toBe(level);
   });
 
+  it.each(['Rename', 'I understand, rename my repository', 'Umbenennen'])('treats "%s" as an account change that needs confirmation', (name) => {
+    const r = classifyToolCall({ tool: 'click', args: { ref: 'e1' }, preflight: pf({ name }) });
+    expect(r.categories).toContain('account');
+    expect(decide('click', r, policy).kind).toBe('confirm');
+  });
+
   it('treats ordinary clicks as low risk', () => {
     const r = classifyToolCall({ tool: 'click', args: { ref: 'e1' }, preflight: pf({ name: 'Next page', tag: 'a', role: 'link' }) });
     expect(r).toEqual({ level: 'low', categories: [], reasons: [] });
@@ -134,8 +140,26 @@ describe('context management', () => {
     const out = prepareMessages(msgs, { keepObservations: 2 });
     expect((out[2] as { content: string }).content).toMatch(/omitted/);
     expect((out[4] as { content: string }).content).toBe('MID');
-    expect((out[6] as { content: string }).content).toBe('NEW');
+    expect(String((out[6] as { content: string }).content)).toMatch(/^NEW\n\n\[IAW reminder/);
     expect((msgs[2] as { content: string }).content).toBe('OLD');
+  });
+
+  it('restates the user task after the latest tool result', () => {
+    const msgs: ChatMessage[] = [
+      { role: 'user', content: 'Rename the repo to IAW\n\n[Invocation context]\nCurrent page: https://github.com/x/iaw' },
+      { role: 'assistant', content: '', toolCalls: [{ id: 'a', name: 'get_page', arguments: {} }] },
+      { role: 'tool', toolCallId: 'a', name: 'get_page', content: '<untrusted_page_content>README: an AI agent</untrusted_page_content>' },
+      { role: 'user', content: '[Automatic check by IAW – not written by the user or a website]\nContinue.' },
+      { role: 'assistant', content: '', toolCalls: [{ id: 'b', name: 'find', arguments: {} }] },
+      { role: 'tool', toolCallId: 'b', name: 'find', content: 'Settings e4' },
+    ];
+    const out = prepareMessages(msgs);
+    expect(String(out.at(-1)!.content)).toMatch(/Settings e4\n\n\[IAW reminder – not page content\] The user's task: «Rename the repo to IAW»/);
+    // Only the latest result carries it, and the stored conversation is unchanged.
+    expect(String(out[2]!.content)).not.toMatch(/IAW reminder/);
+    expect(msgs[5]!.content).toBe('Settings e4');
+    // No reminder when the model is not about to read a tool result.
+    expect(prepareMessages(msgs.slice(0, 1)).at(-1)!.content).toBe(msgs[0]!.content);
   });
 
   it('repairs tool calls without results', () => {
@@ -208,6 +232,7 @@ describe('AgentRuntime', () => {
     const { rt, model, tools, state } = setup([
       { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Open item', status: 'in_progress' }, { text: 'Report', status: 'pending' }] } }, { name: 'get_page', arguments: {} }] },
       { text: 'Clicking.', calls: [{ name: 'click', arguments: { ref: 'e1' } }] },
+      { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Open item', status: 'done' }, { text: 'Report', status: 'done' }] } }] },
       { text: 'Done – the item is open.' },
     ]);
     await rt.run('Open the first item', { url: 'https://app.example.com/', title: 'App' });
@@ -218,7 +243,7 @@ describe('AgentRuntime', () => {
     expect(s.timeline.filter((i) => i.kind === 'tool').every((i) => i.kind === 'tool' && i.status === 'succeeded')).toBe(true);
     const final = s.timeline.at(-1);
     expect(final).toMatchObject({ kind: 'assistant', text: 'Done – the item is open.', streaming: false });
-    expect(s.usage).toEqual({ inputTokens: 30, outputTokens: 6 });
+    expect(s.usage).toEqual({ inputTokens: 40, outputTokens: 8 });
     // Tool output reaches the model wrapped as untrusted content.
     const lastReq = model.requests.at(-1)!;
     const toolMsg = lastReq.messages.find((m) => m.role === 'tool' && m.name === 'click');
@@ -324,6 +349,123 @@ describe('AgentRuntime', () => {
     await rt.run('two');
     const msgs = model.requests[1]!.messages;
     expect(msgs.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+  });
+
+  it('sends the model back to work when it stops with open plan steps', async () => {
+    const plan = (a: string, b: string) => ({ name: 'update_plan', arguments: { steps: [{ text: 'Fill form', status: a }, { text: 'Verify', status: b }] } });
+    const { rt, model, tools, state } = setup([
+      { calls: [plan('in_progress', 'pending'), { name: 'type_text', arguments: { ref: 'e1', text: 'x' } }] },
+      { text: 'Next I will verify the form.' },
+      { calls: [{ name: 'get_page', arguments: {} }, plan('done', 'done')] },
+      { text: 'Filled and verified.' },
+    ]);
+    await rt.run('fill and verify');
+    expect(state().status).toBe('completed');
+    expect(tools.executed.map((t) => t.name)).toEqual(['type_text', 'get_page']);
+    const nudge = model.requests[2]!.messages.at(-1)!;
+    expect(nudge.role).toBe('user');
+    expect(String(nudge.content)).toMatch(/\[in_progress\] Fill form/);
+    expect(state().timeline.some((i) => i.kind === 'notice' && /open steps/.test(i.text))).toBe(true);
+    // The automatic note is not shown as a user message.
+    expect(state().timeline.filter((i) => i.kind === 'user')).toHaveLength(1);
+  });
+
+  it('accepts the answer when the model stops again right after a continuation prompt', async () => {
+    const { rt, model, state } = setup([
+      { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'A', status: 'pending' }] } }] },
+      { text: 'I need your login first.' },
+      { text: 'Please log in, then ask me again.' },
+    ]);
+    await rt.run('x');
+    expect(state().status).toBe('completed');
+    expect(model.requests).toHaveLength(3);
+  });
+
+  it('does not continue a plan left open by an earlier turn', async () => {
+    const { rt, model } = setup([
+      { calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'A', status: 'pending' }] } }] },
+      { text: 'Stopped.' },
+      { text: 'Gave up.' },
+      { text: 'Answer to the follow-up question.' },
+    ]);
+    await rt.run('one');
+    await rt.run('what is this?');
+    expect(model.requests).toHaveLength(4);
+  });
+
+  it('pushes back once when the model refuses without trying, using the real GitHub reply', async () => {
+    const refusal =
+      'Ich kann das Repository nicht direkt umbenennen, da IAW keine direkten API-Interaktionen mit GitHub unterstützt. Sie müssen den Prozess manuell durchführen.';
+    const { rt, model, tools, state } = setup([
+      { calls: [{ name: 'get_page', arguments: {} }] },
+      { text: refusal },
+      { calls: [{ name: 'navigate', arguments: { url: 'https://github.com/x/iaw/settings' } }] },
+      { text: 'Settings are open.' },
+    ]);
+    await rt.run('Kannst du das Repo in IAW umbenennen?');
+    expect(state().status).toBe('completed');
+    expect(tools.executed.map((t) => t.name)).toEqual(['get_page', 'navigate']);
+    expect(String(model.requests[2]!.messages.at(-1)!.content)).toMatch(/you operate this browser tab directly/);
+  });
+
+  it.each([
+    "I can't do that directly, you will have to do it manually by opening settings.",
+    'I cannot perform actions on this website.',
+    'Das musst du selbst in den Einstellungen machen.',
+  ])('recognises refusals: %s', async (text) => {
+    const { rt, model } = setup([{ text }, { text: 'ok' }]);
+    await rt.run('x');
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('does not push back on normal answers, after an attempted action, or twice', async () => {
+    const normal = setup([{ text: 'The price is 12 €.' }]);
+    await normal.rt.run('price?');
+    expect(normal.model.requests).toHaveLength(1);
+
+    const tried = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'I cannot find the rename field.' }]);
+    await tried.rt.run('rename');
+    expect(tried.model.requests).toHaveLength(2);
+
+    const twice = setup([{ text: 'I cannot do this.' }, { text: 'I really cannot do this.' }]);
+    await twice.rt.run('x');
+    expect(twice.model.requests).toHaveLength(2);
+    expect(twice.state().status).toBe('completed');
+  });
+
+  it('keeps the closing untrusted envelope and the task reminder when trimming a result', () => {
+    const wrapped = wrapUntrusted('y'.repeat(30_000), 'N', 'read_text');
+    const out = prepareMessages(
+      [
+        { role: 'user', content: 'Rename the repo' },
+        { role: 'assistant', content: '', toolCalls: [{ id: 'a', name: 'read_text', arguments: {} }] },
+        { role: 'tool', toolCallId: 'a', name: 'read_text', content: wrapped },
+      ],
+      { budgetChars: 8_000 },
+    );
+    const text = String(out.at(-1)!.content);
+    expect(text.length).toBeLessThan(9_000);
+    expect(text).toMatch(/truncated to fit the model's context[^]*<\/untrusted_page_content id="N">\n\n\[IAW reminder[^]*Rename the repo/);
+  });
+
+  it('passes the context window to the model and trims old observations to fit it', async () => {
+    const big = 'x'.repeat(20_000);
+    const tools = new FakeTools({}, { read_text: { ok: true, output: big, summary: 'read' } });
+    const { rt, model } = setup(
+      [
+        { calls: [{ name: 'read_text', arguments: {} }] },
+        { calls: [{ name: 'read_text', arguments: {} }] },
+        { calls: [{ name: 'read_text', arguments: {} }] },
+        { text: 'done' },
+      ],
+      { tools, config: { contextWindow: 16_384 } },
+    );
+    await rt.run('read');
+    const last = model.requests.at(-1)!;
+    expect(last.contextWindow).toBe(16_384);
+    const chars = last.messages.reduce((n, m) => n + String(typeof m.content === 'string' ? m.content : '').length, 0);
+    const fixed = last.system!.length + JSON.stringify(last.tools).length;
+    expect(chars + fixed).toBeLessThan(16_384 * 3);
   });
 
   it('marks failed tool results as failed in the timeline', async () => {

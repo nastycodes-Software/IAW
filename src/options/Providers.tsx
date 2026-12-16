@@ -224,6 +224,20 @@ function ProviderEditor({ initial, isNew, onDone }: { initial: ProviderConfig; i
             onChange={(e) => set({ params: { ...draft.params, maxTokens: e.target.value === '' ? undefined : Number(e.target.value) } })}
           />
         </Field>
+        <Field
+          label="Context window (tokens)"
+          htmlFor="pctx"
+          hint="How much the model can read at once. Empty = 16384 for Ollama (sent as num_ctx), otherwise the server's own setting. Larger needs more (V)RAM; below 8192 the agent loses track of the task."
+        >
+          <Input
+            id="pctx"
+            type="number"
+            min={2048}
+            step={4096}
+            value={draft.params.contextWindow ?? ''}
+            onChange={(e) => set({ params: { ...draft.params, contextWindow: e.target.value === '' ? undefined : Number(e.target.value) } })}
+          />
+        </Field>
       </div>
 
       <details className="mt-5 rounded-md border border-line px-4 py-3">

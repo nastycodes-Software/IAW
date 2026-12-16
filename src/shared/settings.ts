@@ -150,6 +150,7 @@ function normalizeProvider(raw: unknown): ProviderConfig | null {
     params: {
       temperature: typeof params.temperature === 'number' ? Math.min(2, Math.max(0, params.temperature)) : undefined,
       maxTokens: typeof params.maxTokens === 'number' ? clampNum(params.maxTokens, 64, 200_000, 4096) : undefined,
+      contextWindow: typeof params.contextWindow === 'number' ? clampNum(params.contextWindow, 2048, 1_048_576, 16_384) : undefined,
     },
     overrides: {
       streaming: pick(overrides.streaming, isOverride, 'auto'),

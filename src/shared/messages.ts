@@ -10,7 +10,9 @@ export type ClientMessage =
   | { type: 'start'; instruction: string; context?: InvocationContext; sessionId?: string; tabId?: number }
   | { type: 'control'; sessionId: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }
   | { type: 'confirm'; sessionId: string; requestId: string; approved: boolean }
-  | { type: 'newSession'; tabId?: number };
+  | { type: 'newSession'; tabId?: number }
+  /** Heartbeat while a view is open, so the service worker is not stopped under it. */
+  | { type: 'ping' };
 
 /** Background → client. */
 export type ServerMessage =

@@ -68,6 +68,14 @@ export function useSessionClient(initial: ClientMessage | null): SessionClient {
     if (!initialRef.current) return;
     let disposed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    // MV3 stops an idle service worker after ~30 s; port messages count as activity.
+    const heartbeat = setInterval(() => {
+      try {
+        portRef.current?.postMessage({ type: 'ping' } satisfies ClientMessage);
+      } catch {
+        /* reconnect handles it */
+      }
+    }, 20_000);
     const connect = () => {
       if (disposed) return;
       let port: chrome.runtime.Port;
@@ -105,6 +113,7 @@ export function useSessionClient(initial: ClientMessage | null): SessionClient {
     return () => {
       disposed = true;
       clearTimeout(retry);
+      clearInterval(heartbeat);
       portRef.current?.disconnect();
       portRef.current = null;
     };

@@ -1,5 +1,6 @@
 import { AgentRuntime } from '../agent/runtime';
-import { createModelClient } from '../providers/registry';
+import { apiFormatOf, createModelClient } from '../providers/registry';
+import { OLLAMA_DEFAULT_CONTEXT } from '../providers/ollama';
 import type { ContentRequest, ServerMessage } from '../shared/messages';
 import { newId } from '../shared/ids';
 import { createLogger } from '../shared/logger';
@@ -36,6 +37,9 @@ interface Subscriber {
   inTab: boolean;
 }
 
+/** chrome.storage.session key: survives service-worker restarts, cleared when the browser closes. */
+const TAB_SESSIONS_KEY = 'iaw.tabSessions';
+
 const titleFrom = (instruction: string) => {
   const t = instruction.replace(/\s+/g, ' ').trim();
   return t.length > 70 ? `${t.slice(0, 69)}…` : t || 'New task';
@@ -48,6 +52,47 @@ export class SessionManager {
   /** Tabs whose overlay should re-open after the agent navigates. */
   private overlayWanted = new Set<number>();
   private keepAlive: ReturnType<typeof setInterval> | undefined;
+  /**
+   * The tab → session map must survive service-worker restarts: MV3 workers are
+   * stopped after ~30 s idle, and without it reconnecting clients got an empty
+   * snapshot – the chat seemed to vanish.
+   */
+  private readonly ready: Promise<void>;
+
+  constructor() {
+    this.ready = this.loadTabSessions();
+  }
+
+  private async loadTabSessions() {
+    try {
+      const stored = (await chrome.storage.session.get(TAB_SESSIONS_KEY))[TAB_SESSIONS_KEY] as Record<string, string> | undefined;
+      for (const [tab, sid] of Object.entries(stored ?? {})) {
+        // Entries set before loading finished are newer.
+        if (!this.tabSession.has(Number(tab))) this.tabSession.set(Number(tab), sid);
+      }
+    } catch (err) {
+      log.warn('could not load tab sessions', err);
+    }
+  }
+
+  private setTabSession(tabId: number, sessionId: string | undefined) {
+    if (sessionId === undefined) {
+      if (!this.tabSession.delete(tabId)) return;
+    } else {
+      if (this.tabSession.get(tabId) === sessionId) return;
+      this.tabSession.set(tabId, sessionId);
+    }
+    const data = Object.fromEntries([...this.tabSession].map(([t, sid]) => [String(t), sid]));
+    void chrome.storage.session.set({ [TAB_SESSIONS_KEY]: data }).catch((err: unknown) => log.warn('could not save tab sessions', err));
+  }
+
+  /** Session shown in a tab, restored from history after a service-worker restart. */
+  private async sessionForTab(tabId: number | undefined): Promise<LiveSession | undefined> {
+    await this.ready;
+    const sid = tabId !== undefined ? this.tabSession.get(tabId) : undefined;
+    if (!sid) return undefined;
+    return this.sessions.get(sid) ?? (await this.restore(sid));
+  }
 
   // ---------- subscriptions ----------
 
@@ -68,14 +113,15 @@ export class SessionManager {
     return sub;
   }
 
-  subscribeTab(sub: Subscriber, tabId: number | undefined) {
+  async subscribeTab(sub: Subscriber, tabId: number | undefined) {
     // In-page clients may only ever see their own tab.
     const tid = sub.inTab ? sub.port.sender?.tab?.id : (tabId ?? sub.tabId);
     sub.tabId = tid;
     sub.sessionId = undefined;
     if (sub.inTab && tid !== undefined) this.overlayWanted.delete(tid);
-    const sid = tid !== undefined ? this.tabSession.get(tid) : undefined;
-    const s = sid ? this.sessions.get(sid) : undefined;
+    const s = await this.sessionForTab(tid);
+    // The client may have switched to something else meanwhile.
+    if (sub.sessionId !== undefined || sub.tabId !== tid) return;
     this.send(sub.port, { type: 'snapshot', session: s?.state ?? null, tabId: tid });
   }
 
@@ -87,7 +133,7 @@ export class SessionManager {
 
   newSession(sub: Subscriber, tabId?: number) {
     const tid = tabId ?? sub.tabId;
-    if (tid !== undefined) this.tabSession.delete(tid);
+    if (tid !== undefined) this.setTabSession(tid, undefined);
     sub.sessionId = undefined;
     this.send(sub.port, { type: 'snapshot', session: null, tabId: tid });
   }
@@ -125,6 +171,7 @@ export class SessionManager {
     const tid = sub.inTab ? sub.port.sender?.tab?.id : (tabId ?? sub.tabId);
     if (sub.inTab && sessionId && this.sessions.get(sessionId)?.state.tabId !== tid) sessionId = undefined;
     if (!instruction.trim()) return;
+    await this.ready;
     let live = sessionId ? (this.sessions.get(sessionId) ?? (await this.restore(sessionId))) : undefined;
     if (live?.runtime?.isBusy) {
       this.send(sub.port, { type: 'error', message: 'This task is still running. Wait, pause or cancel it first.' });
@@ -144,7 +191,7 @@ export class SessionManager {
       // Follow-up from another tab: continue the conversation there.
       this.applyEvent(live, { type: 'meta', patch: { tabId: workTab } });
     }
-    this.tabSession.set(workTab, live.state.id);
+    this.setTabSession(workTab, live.state.id);
     if (!sub.sessionId) sub.tabId = workTab;
     this.broadcast(live, { type: 'snapshot', session: live.state });
     if (sub.inTab && sub.tabId === workTab) this.overlayWanted.delete(workTab);
@@ -206,7 +253,7 @@ export class SessionManager {
 
   onTabRemoved(tabId: number) {
     const sid = this.tabSession.get(tabId);
-    this.tabSession.delete(tabId);
+    this.setTabSession(tabId, undefined);
     this.overlayWanted.delete(tabId);
     if (sid) this.control(sid, 'cancel');
   }
@@ -241,7 +288,7 @@ export class SessionManager {
     if (live) {
       this.control(id, 'cancel');
       this.sessions.delete(id);
-      for (const [tab, sid] of this.tabSession) if (sid === id) this.tabSession.delete(tab);
+      for (const [tab, sid] of [...this.tabSession]) if (sid === id) this.setTabSession(tab, undefined);
     }
     await history.remove(id);
   }
@@ -284,6 +331,7 @@ export class SessionManager {
           model: provider.defaultModel,
           temperature: provider.params.temperature,
           maxTokens: provider.params.maxTokens,
+          contextWindow: provider.params.contextWindow ?? (apiFormatOf(provider) === 'ollama' ? OLLAMA_DEFAULT_CONTEXT : undefined),
           maxSteps: settings.agent.maxSteps,
           maxDurationMs: settings.agent.maxDurationSec * 1000,
           policy: { autonomy: settings.agent.autonomy, confirm: settings.agent.confirm },

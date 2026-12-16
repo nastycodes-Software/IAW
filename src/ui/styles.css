@@ -88,6 +88,8 @@
   .iaw-prose ul { list-style: disc; }
   .iaw-prose ol { list-style: decimal; }
   .iaw-prose li { margin: 2px 0; }
+  .iaw-prose li > ul, .iaw-prose li > ol { margin: 2px 0 2px; }
+  .iaw-prose li > ul { list-style: circle; }
   .iaw-prose code { @apply rounded-sm bg-surface-2 px-1 py-px font-mono text-xs; }
   .iaw-prose pre { @apply my-2 overflow-x-auto rounded-md border border-line bg-surface-2 p-3 font-mono text-xs iaw-scroll; }
   .iaw-prose pre code { background: none; padding: 0; }

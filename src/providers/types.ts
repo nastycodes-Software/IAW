@@ -57,6 +57,8 @@ export interface ChatRequest {
   tools?: ToolSpec[];
   temperature?: number;
   maxTokens?: number;
+  /** Tokens the server should reserve for prompt + answer (Ollama: num_ctx). */
+  contextWindow?: number;
   signal?: AbortSignal;
 }
 
@@ -98,6 +100,8 @@ export type CapabilityOverride = 'auto' | 'on' | 'off';
 export interface ModelParams {
   temperature?: number;
   maxTokens?: number;
+  /** Context window in tokens (sent to Ollama as num_ctx). */
+  contextWindow?: number;
 }
 
 /** Persisted provider configuration (never contains the secret itself). */

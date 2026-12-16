@@ -149,7 +149,15 @@ describe('Ollama adapter', () => {
     expect(ev[1]).toMatchObject({ type: 'tool_call', call: { name: 'click', arguments: { ref: 'e9' } } });
     expect(ev[2]).toMatchObject({ type: 'done', stopReason: 'tool_calls', usage: { inputTokens: 3, outputTokens: 4 } });
     expect(calls[0]!.url).toBe('http://localhost:11434/api/chat');
-    expect(calls[0]!.body.options).toEqual({ temperature: 0.2 });
+    // Always sends num_ctx: Ollama's 2–4k default silently cut the user's request away.
+    expect(calls[0]!.body.options).toEqual({ temperature: 0.2, num_ctx: 16_384 });
+  });
+
+  it('sends a configured context window as num_ctx', async () => {
+    const { fetch, calls } = mockFetch([() => streamResponse([JSON.stringify({ message: { content: 'ok' }, done: true })])]);
+    const client = new OllamaClient({ baseUrl: 'http://localhost:11434', capabilities: caps, fetch });
+    await collect(client.stream({ model: 'llama', messages: [{ role: 'user', content: 'x' }], contextWindow: 32_768 }));
+    expect(calls[0]!.body.options).toEqual({ num_ctx: 32_768 });
   });
 
   it('lists models from /api/tags', async () => {

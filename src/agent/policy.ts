@@ -17,7 +17,7 @@ const KEYWORDS: Record<Exclude<RiskCategory, 'credentials' | 'external_navigatio
   delete:
     /\b(delete|remove|discard|erase|destroy|trash|archive|unsubscribe|cancel (subscription|membership|account|order)|close account|deactivate|wipe|clear (all|history|data))\b|löschen|entfernen|kündigen|verwerfen|deaktivieren/i,
   account:
-    /\b(sign ?out|log ?out|change password|reset password|2fa|two[- ]factor|security settings|revoke|grant access|permissions?|transfer ownership|make admin|delete account|privacy settings)\b|abmelden|passwort ändern|berechtigung/i,
+    /\b(sign ?out|log ?out|change password|reset password|2fa|two[- ]factor|security settings|revoke|grant access|permissions?|transfer ownership|make admin|delete account|privacy settings|rename|change (user ?name|repository name))\b|abmelden|passwort ändern|berechtigung|umbenennen/i,
 };
 
 const STRONG_FORM_SIGNALS = /\b(place (your )?order|pay now|complete purchase|confirm (order|purchase|payment)|delete (my )?account|close account|transfer funds)\b|zahlungspflichtig bestellen|kostenpflichtig bestellen|konto löschen/i;

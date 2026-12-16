@@ -2,6 +2,14 @@ import { contentToText, joinUrl, readLines, request } from './http';
 import type { Capabilities, ChatMessage, ChatRequest, FetchLike, ModelClient, ModelInfo, StreamEvent, ToolCall } from './types';
 import { ProviderError } from './types';
 
+/**
+ * Ollama's own default context is only 2–4k tokens (version dependent) and it
+ * silently drops what does not fit – system prompt and tools alone take ~3k, a
+ * page observation up to ~4k more, so the user's request was cut away. IAW
+ * therefore always sends num_ctx.
+ */
+export const OLLAMA_DEFAULT_CONTEXT = 16_384;
+
 export interface OllamaClientOptions {
   baseUrl: string;
   apiKey?: string;
@@ -73,6 +81,7 @@ export class OllamaClient implements ModelClient {
     const options: Record<string, unknown> = {};
     if (req.temperature !== undefined) options.temperature = req.temperature;
     if (req.maxTokens !== undefined) options.num_predict = req.maxTokens;
+    options.num_ctx = req.contextWindow ?? OLLAMA_DEFAULT_CONTEXT;
     const body: Record<string, unknown> = {
       model: req.model,
       messages: toOllamaMessages(req.system, req.messages, this.capabilities.vision),

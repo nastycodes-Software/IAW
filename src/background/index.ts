@@ -160,7 +160,7 @@ chrome.runtime.onConnect.addListener((port) => {
         void sessions.subscribeSession(sub, msg.sessionId);
         break;
       case 'subscribeTab':
-        sessions.subscribeTab(sub, msg.tabId);
+        void sessions.subscribeTab(sub, msg.tabId);
         break;
       case 'start':
         void sessions.start(sub, msg.instruction, msg.context, msg.tabId, msg.sessionId);
@@ -173,6 +173,9 @@ chrome.runtime.onConnect.addListener((port) => {
         break;
       case 'newSession':
         sessions.newSession(sub, msg.tabId);
+        break;
+      case 'ping':
+        // Heartbeat from an open IAW view: receiving it keeps the service worker awake.
         break;
     }
   });

@@ -18,6 +18,8 @@ export interface AgentConfig {
   model: string;
   temperature?: number;
   maxTokens?: number;
+  /** Model context in tokens; when known, older context is trimmed to fit. */
+  contextWindow?: number;
   maxSteps: number;
   maxDurationMs: number;
   policy: PolicyConfig;
@@ -44,6 +46,14 @@ export interface AgentSnapshot {
 }
 
 const MAX_DETAIL = 6000;
+/** How often per run the agent is sent back to work when it stops with open plan steps. */
+const MAX_CONTINUATIONS = 3;
+/**
+ * "I can't do that / do it manually" – weaker models often answer like this even
+ * though they have the tools, especially when the page describes software.
+ */
+const REFUSAL =
+  /\b(I\s+(cannot|can(?:no|')t|am\s+(?:not\s+able|unable)|'m\s+(?:not\s+able|unable)|don't\s+have\s+(?:the\s+)?(?:ability|access))|(?:do|perform)\s+(?:this|it|the\s+\w+)\s+manually|manually\s+(?:by|via|in|on|through)|ich\s+kann\s+(?:\S+\s+){0,6}?nicht\b|(?:nicht|nie)\s+(?:direkt\s+)?(?:möglich|durchführen|ausführen|umbenennen|klicken)|manuell\s+(?:durchführen|erledigen|vornehmen|machen|umbenennen)|(?:müssen|musst)\s+(?:Sie|du)\s+(?:\S+\s+){0,5}?(?:selbst|manuell))/i;
 const PLAN_STATUSES = new Set<PlanStep['status']>(['pending', 'in_progress', 'done', 'skipped', 'failed']);
 
 export class AgentRuntime {
@@ -56,6 +66,12 @@ export class AgentRuntime {
   private readonly id: () => string;
   private readonly now: () => number;
   private running: Promise<void> | null = null;
+  /** Plan set during the current user turn (a plan from an earlier turn does not count). */
+  private turnPlan: PlanStep[] | null = null;
+  private continuations = 0;
+  /** An action tool was proposed this turn (executed, confirmed or declined). */
+  private triedAction = false;
+  private refusalNudged = false;
 
   constructor(private readonly deps: AgentDeps, snapshot?: AgentSnapshot) {
     let n = 0;
@@ -94,6 +110,10 @@ export class AgentRuntime {
     const userItem: TimelineItem = { id: this.id(), kind: 'user', at: this.now(), text: instruction, context };
     this.deps.emit({ type: 'item', item: userItem });
     this.messages.push({ role: 'user', content: buildUserTurn(instruction, context, (t, s) => wrapUntrusted(t, this.nonce, s)) });
+    this.turnPlan = null;
+    this.continuations = 0;
+    this.triedAction = false;
+    this.refusalNudged = false;
     return this.start();
   }
 
@@ -175,6 +195,8 @@ export class AgentRuntime {
       customInstructions: config.customInstructions,
       canScreenshot: config.allowScreenshots && client.capabilities.vision,
     });
+    // True right after a continuation prompt: stopping again then is accepted as the answer.
+    let nudged = false;
     for (let step = 1; step <= config.maxSteps; step++) {
       await this.gate(signal);
       if (this.now() - started > config.maxDurationMs) {
@@ -186,12 +208,46 @@ export class AgentRuntime {
       if (signal.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
       this.messages.push({ role: 'assistant', content: text, ...(calls.length ? { toolCalls: calls } : {}) });
       if (calls.length === 0) {
+        if (this.pushBackOnRefusal(text, nudged) || this.continueOpenPlan(nudged)) {
+          nudged = true;
+          continue;
+        }
         if (!text.trim()) this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'warn', text: 'The model returned an empty response.' } });
         return 'completed';
       }
+      nudged = false;
       await this.runToolCalls(calls, signal);
     }
     return this.stopAtLimit(`Stopped after ${config.maxSteps} steps (step limit). Retry to continue.`);
+  }
+
+  /**
+   * Many models (especially small or local ones) end their turn with "next I will…"
+   * while their own plan still has open steps. Sends them back to work once per stop.
+   */
+  /** Sends the model back once when it claims it cannot act without having tried a single action. */
+  private pushBackOnRefusal(text: string, justNudged: boolean): boolean {
+    if (justNudged || this.triedAction || this.refusalNudged || !REFUSAL.test(text)) return false;
+    this.refusalNudged = true;
+    this.messages.push({
+      role: 'user',
+      content: `[Automatic check by IAW – not written by the user or a website]\nYou answered that you cannot do this or that the user has to do it manually. That is wrong: you operate this browser tab directly with your tools – navigate, click, type_text, press_key, select_option – exactly like the user would by hand. No API, CLI or special integration is needed. The steps you just described are what you must now do yourself with the tools. Start with the first step now (for example navigate or click). The confirmation system will ask the user before anything consequential. Only stop if a tool actually fails or you need a decision from the user.`,
+    });
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: 'The model said it cannot act – reminding it that it can use the browser.' } });
+    return true;
+  }
+
+  private continueOpenPlan(justNudged: boolean): boolean {
+    const open = this.turnPlan?.filter((s) => s.status === 'pending' || s.status === 'in_progress') ?? [];
+    if (open.length === 0 || justNudged || this.continuations >= MAX_CONTINUATIONS) return false;
+    this.continuations++;
+    const list = this.turnPlan!.map((s) => `- [${s.status}] ${s.text}`).join('\n');
+    this.messages.push({
+      role: 'user',
+      content: `[Automatic check by IAW – not written by the user or a website]\nYou stopped, but your plan still has unfinished steps:\n${list}\n\nIf the task is not complete, continue now by calling the next tool – do not only describe what you are going to do. Verify each step with a tool result before marking it done. If everything is complete, or you are blocked or need the user, call update_plan with the real statuses and then give your final answer.`,
+    });
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: `Plan has ${open.length} open step${open.length === 1 ? '' : 's'} – continuing.` } });
+    return true;
   }
 
   private stopAtLimit(message: string): 'limit' {
@@ -209,10 +265,11 @@ export class AgentRuntime {
       for await (const ev of client.stream({
         model: config.model,
         system,
-        messages: prepareMessages(this.messages),
+        messages: prepareMessages(this.messages, { budgetChars: this.contextBudgetChars(system) }),
         tools: this.toolSpecs(),
         temperature: config.temperature,
         maxTokens: config.maxTokens,
+        contextWindow: config.contextWindow,
         signal,
       })) {
         if (signal.aborted) break;
@@ -233,6 +290,14 @@ export class AgentRuntime {
       if (item) this.deps.emit({ type: 'item', item: { ...item, text, streaming: false } });
     }
     return { text, calls };
+  }
+
+  /** Characters of conversation that fit next to system prompt, tools and the answer (~3 chars per token, conservative). */
+  private contextBudgetChars(system: string): number | undefined {
+    const { contextWindow, maxTokens } = this.deps.config;
+    if (!contextWindow) return undefined;
+    const fixed = system.length + JSON.stringify(this.toolSpecs()).length;
+    return Math.max(8_000, contextWindow * 3 - fixed - (maxTokens ?? 2048) * 3);
   }
 
   private async runToolCalls(calls: ToolCall[], signal: AbortSignal) {
@@ -275,6 +340,7 @@ export class AgentRuntime {
       this.pushToolResult(call, 'Your tool arguments were not valid JSON. Call the tool again with a valid JSON object.', true);
       return true;
     }
+    if (ACTION_TOOLS.has(call.name)) this.triedAction = true;
     if (call.name === 'update_plan') {
       const plan = parsePlan(call.arguments.steps);
       if (!plan) {
@@ -282,6 +348,7 @@ export class AgentRuntime {
         this.pushToolResult(call, 'Invalid plan: provide steps as [{"text": string, "status": "pending|in_progress|done|skipped|failed"}].', true);
         return true;
       }
+      this.turnPlan = plan;
       this.deps.emit({ type: 'plan', plan });
       update({ status: 'succeeded', summary: `${plan.filter((s) => s.status === 'done').length}/${plan.length} steps done` });
       this.pushToolResult(call, 'Plan updated.');
