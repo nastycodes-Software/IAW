@@ -14,5 +14,6 @@ An ADR captures a significant decision that is hard to reverse: its context, the
 | [0008](0008-prompted-tool-fallback.md) | Prompted tool calling as a fallback | Accepted |
 | [0009](0009-frame-tokens-and-on-demand-frame-scripts.md) | Identify iframes by token, inject frame scripts on demand | Accepted |
 | [0010](0010-opt-in-trusted-input-via-debugger.md) | Offer trusted input through `chrome.debugger`, opt-in | Accepted |
+| [0011](0011-tab-qualified-refs-and-task-tab-groups.md) | Qualify refs with their tab, group a task's tabs | Accepted |
 
 New ADRs start from the [template](template.md). Number them sequentially.

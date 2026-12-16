@@ -6,7 +6,7 @@ import { prepareMessages } from './context';
 import { wrapUntrusted } from './injection';
 import { classifyToolCall, decide, type PolicyConfig, validateNavigationUrl } from './policy';
 import { buildSystemPrompt, buildUserTurn } from './prompt';
-import { ACTION_TOOLS, AGENT_TOOLS, BROWSER_TOOLS, PAGE_TOOLS, SCREENSHOT_TOOL, toolTitle } from './toolDefs';
+import { ACTION_TOOLS, AGENT_TOOLS, BROWSER_TOOLS, NAVIGATION_TOOLS, PAGE_TOOLS, SCREENSHOT_TOOL, toolTitle } from './toolDefs';
 
 /** Executes page and browser tools. Implemented by the extension background; faked in tests. */
 export interface ToolHost {
@@ -354,7 +354,7 @@ export class AgentRuntime {
       this.pushToolResult(call, 'Plan updated.');
       return true;
     }
-    if (call.name === 'navigate') {
+    if (NAVIGATION_TOOLS.has(call.name)) {
       const err = validateNavigationUrl(String(call.arguments.url ?? ''));
       if (err) {
         update({ status: 'failed', summary: err });

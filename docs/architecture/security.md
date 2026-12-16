@@ -83,7 +83,8 @@ Signals can only *raise* caution. Search forms are exempt from `submit`, so sear
 | --- | --- |
 | `<all_urls>` host access | Operate on any site, inject the overlay, call any configured provider without CORS limits |
 | `scripting` | Inject the overlay lazily, the content script into tabs opened before install, and into iframes when a task looks into them |
-| `tabs`, `activeTab` | Navigate, read tab URL and title, capture the visible tab |
+| `tabs`, `activeTab` | Navigate, open and close the task's tabs, read tab URL and title, capture the visible tab |
+| `tabGroups` | Name the tab group of a task that works in several tabs |
 | `storage` | Non-secret settings |
 | `sidePanel` | The workspace |
 | `declarativeNetRequestWithHostAccess` | Session-scoped Origin stripping for local model servers |

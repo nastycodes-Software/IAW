@@ -34,6 +34,7 @@ The loop ends when the model answers without tool calls. It also ends on cancell
 | `select_option`, `set_checked` | act | Native selects, checkboxes, radios, switches |
 | `scroll`, `wait_for` | act / observe | Scrolling and waiting for text (at most 10 s) |
 | `navigate`, `go_back` | browser | Navigation in the current tab |
+| `open_tab`, `switch_tab`, `list_tabs`, `close_tab` | browser | The task's tabs (`t1`, `t2`, …), grouped in a tab group ([ADR 0011](../adr/0011-tab-qualified-refs-and-task-tab-groups.md)) |
 | `update_plan` | agent | Records the visible plan; has no side effects |
 
 Tool definitions live in `src/agent/toolDefs.ts`. Each one has a human-readable title (`toolTitle`) for the timeline.

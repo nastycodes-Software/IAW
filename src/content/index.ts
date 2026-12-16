@@ -26,10 +26,13 @@ import { handleToolRequest } from './tools';
   let settings: Settings = DEFAULT_SETTINGS;
   const listeners = new Set<(s: Settings) => void>();
   const refs = new RefRegistry();
-  /** One registry per ref prefix: "e" in the top frame, "f<frameId>.e" in a subframe. */
+  /**
+   * One registry per ref prefix: "e" in the top frame, "f<frameId>.e" in a
+   * subframe, each with "t<key>." in front in a task's additional tabs.
+   */
   const registries = new Map<string, RefRegistry>([['e', refs]]);
   const registryFor = (prefix = 'e') => {
-    if (!/^(e|f\d+\.e)$/.test(prefix)) prefix = 'e';
+    if (!/^(t\d+\.)?(e|f\d+\.e)$/.test(prefix)) prefix = 'e';
     let r = registries.get(prefix);
     if (!r) registries.set(prefix, (r = new RefRegistry(prefix)));
     return r;

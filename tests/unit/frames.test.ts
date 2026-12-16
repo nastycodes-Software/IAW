@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameOfRef, labelFrameMatches, originOf, refPrefixFor, spliceFrames, targetFrame } from '../../src/background/frames';
+import { frameOfRef, labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, tabOfRef, targetFrame, targetTab } from '../../src/background/frames';
 
 describe('frame-aware refs', () => {
   it('routes refs to the frame that owns them', () => {
@@ -17,6 +17,33 @@ describe('frame-aware refs', () => {
   it('gives each frame its own ref prefix', () => {
     expect(refPrefixFor(0)).toBe('e');
     expect(refPrefixFor(15)).toBe('f15.e');
+    expect(refPrefixFor(0, 1)).toBe('e');
+    expect(refPrefixFor(0, 3)).toBe('t3.e');
+    expect(refPrefixFor(15, 2)).toBe('t2.f15.e');
+  });
+
+  it('routes refs to the task tab that owns them', () => {
+    expect(tabOfRef('e4')).toBe(1);
+    expect(tabOfRef('f7.e3')).toBe(1);
+    expect(tabOfRef('t2.e4')).toBe(2);
+    expect(tabOfRef('t3.f7.e3')).toBe(3);
+    expect(frameOfRef('t3.f7.e3')).toBe(7);
+    expect(frameOfRef('t3.e1')).toBe(0);
+    expect(tabOfRef('t2e4')).toBeUndefined();
+    expect(tabOfRef(undefined)).toBeUndefined();
+    expect(targetTab({ ref: 't4.e1' })).toBe(4);
+    expect(targetTab({ scope: 't4.f2.e1' })).toBe(4);
+    expect(targetTab({})).toBeUndefined();
+  });
+
+  it('parses tab handles', () => {
+    expect(parseTabKey('t2')).toBe(2);
+    expect(parseTabKey(' T12 ')).toBe(12);
+    expect(parseTabKey('3')).toBe(3);
+    expect(parseTabKey(4)).toBe(4);
+    expect(parseTabKey('t0')).toBeUndefined();
+    expect(parseTabKey('tab two')).toBeUndefined();
+    expect(parseTabKey(undefined)).toBeUndefined();
   });
 
   it('splices child outlines below their iframe lines, deepest index first', () => {

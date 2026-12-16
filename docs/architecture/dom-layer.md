@@ -48,6 +48,8 @@ form
 
 IAW never guesses between similar elements. A wrong click is worse than an extra observation.
 
+Refs name where they live. Plain refs (`e12`) belong to the top frame of the task's first tab, `f3.e7` to a subframe, and `t2.e5` / `t2.f3.e7` to the task's second tab. The background routes each call by its ref, so an element is only ever acted on in the tab and frame it was observed in ([ADR 0011](../adr/0011-tab-qualified-refs-and-task-tab-groups.md)).
+
 ## Frames
 
 Each frame has its own content script and `RefRegistry`. Refs in subframes carry the Chrome frame id: `f12.e3`. The background (`background/tabTools.ts`, `background/frames.ts`) routes each call to the frame that owns its ref ([ADR 0009](../adr/0009-frame-tokens-and-on-demand-frame-scripts.md)).

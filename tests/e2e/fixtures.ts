@@ -116,7 +116,7 @@ export async function tool(sw: Worker, page: Page, name: string, args: Record<st
 }
 
 export function refIn(snapshot: string, role: string, name: string): string {
-  const m = new RegExp(`\\[((?:f\\d+\\.)?e\\d+)\\] ${role} "${name}`).exec(snapshot);
+  const m = new RegExp(`\\[((?:t\\d+\\.)?(?:f\\d+\\.)?e\\d+)\\] ${role} "${name}`).exec(snapshot);
   if (!m) throw new Error(`no ${role} "${name}" in:\n${snapshot}`);
   return m[1]!;
 }

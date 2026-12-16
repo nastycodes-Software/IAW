@@ -10,7 +10,7 @@
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "workspace/index.html" },
   "options_page": "options/index.html",
-  "permissions": ["storage", "sidePanel", "scripting", "tabs", "activeTab", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["storage", "sidePanel", "scripting", "tabs", "tabGroups", "activeTab", "declarativeNetRequestWithHostAccess"],
   "optional_permissions": ["debugger"],
   "host_permissions": ["<all_urls>"],
   "web_accessible_resources": [{ "resources": ["fonts/*.woff2"], "matches": ["http://*/*", "https://*/*"] }],

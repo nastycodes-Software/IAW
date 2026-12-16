@@ -1,7 +1,7 @@
 import type { RiskAssessment, RiskLevel } from '../shared/session';
 import type { Autonomy, RiskCategory } from '../shared/settings';
 import type { ElementFacts, ToolPreflight } from '../shared/tools';
-import { ACTION_TOOLS } from './toolDefs';
+import { ACTION_TOOLS, NAVIGATION_TOOLS } from './toolDefs';
 
 /**
  * Permission policy. Classifies a proposed tool call using facts collected
@@ -78,7 +78,7 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
   };
   const f: ElementFacts | undefined = preflight?.facts;
 
-  if (tool === 'navigate') {
+  if (NAVIGATION_TOOLS.has(tool)) {
     const url = typeof args.url === 'string' ? args.url : '';
     const target = hostOf(url);
     const current = preflight ? hostOf(preflight.pageUrl) : null;

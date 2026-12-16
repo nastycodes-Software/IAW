@@ -17,13 +17,15 @@ import {
 import { loadSettings } from '../platform/settingsStore';
 import { secrets } from '../platform/secrets';
 import { history, type StoredSession } from '../platform/history';
-import { TabToolHost, ensureContentScript } from './tabTools';
+import { TabToolHost, ensureContentScript, type TaskTabsState } from './tabTools';
 
 const log = createLogger('sessions');
 
 interface LiveSession {
   state: SessionState;
   runtime: AgentRuntime | null;
+  /** The tabs the task works in (created with the runtime). */
+  tools?: TabToolHost;
   pendingConfirm: { id: string; resolve: (approved: boolean) => void } | null;
   persistTimer?: ReturnType<typeof setTimeout>;
   /** Set when the task was deleted: pending writes must not bring it back. */
@@ -41,6 +43,21 @@ interface Subscriber {
 
 /** chrome.storage.session key: survives service-worker restarts, cleared when the browser closes. */
 const TAB_SESSIONS_KEY = 'iaw.tabSessions';
+/** chrome.storage.session key: each task's tabs, so a retry after a worker restart keeps them. */
+const TASK_TABS_KEY = 'iaw.taskTabs';
+
+async function loadTaskTabs(sessionId: string): Promise<TaskTabsState | undefined> {
+  const stored: Record<string, unknown> = await chrome.storage.session.get(TASK_TABS_KEY).catch(() => ({}));
+  const all = stored[TASK_TABS_KEY] as Record<string, TaskTabsState> | undefined;
+  return all?.[sessionId];
+}
+
+async function saveTaskTabs(sessionId: string, state: TaskTabsState) {
+  const all = ((await chrome.storage.session.get(TASK_TABS_KEY))[TASK_TABS_KEY] as Record<string, TaskTabsState> | undefined) ?? {};
+  if (state.tabs.length > 1) all[sessionId] = state;
+  else delete all[sessionId];
+  await chrome.storage.session.set({ [TASK_TABS_KEY]: all });
+}
 
 const titleFrom = (instruction: string) => {
   const t = instruction.replace(/\s+/g, ' ').trim();
@@ -257,6 +274,9 @@ export class SessionManager {
     const sid = this.tabSession.get(tabId);
     this.setTabSession(tabId, undefined);
     this.overlayWanted.delete(tabId);
+    const live = sid ? this.sessions.get(sid) : undefined;
+    // Closing a tab the task opened only removes it from the task.
+    if (live && live.state.tabId !== tabId) return live.tools?.forgetTab(tabId);
     if (sid) this.control(sid, 'cancel');
   }
 
@@ -335,10 +355,29 @@ export class SessionManager {
     const tabId = live.state.tabId;
     if (tabId === null) throw new Error('This task is not attached to a tab.');
     this.applyEvent(live, { type: 'meta', patch: { providerName: provider.name, model: provider.defaultModel } });
+    const sessionId = live.state.id;
+    let known = new Set<number>([tabId]);
+    live.tools = new TabToolHost(tabId, {
+      title: live.state.title,
+      restore: await loadTaskTabs(sessionId),
+      onTabsChanged: (state) => {
+        // The side panel of every task tab shows this task.
+        const ids = new Set(state.tabs.map((t) => t.id));
+        for (const id of ids) {
+          if (known.has(id)) continue;
+          this.setTabSession(id, sessionId);
+          if (isActive(live.state.status)) void this.notifyTab(id, { type: 'iaw.agentState', active: true });
+        }
+        for (const id of known) if (!ids.has(id) && this.tabSession.get(id) === sessionId) this.setTabSession(id, undefined);
+        known = ids;
+        void saveTaskTabs(sessionId, state).catch((err: unknown) => log.warn('could not save task tabs', err));
+      },
+    });
+    for (const id of live.tools.tabIds) known.add(id);
     return new AgentRuntime(
       {
         client,
-        tools: new TabToolHost(tabId),
+        tools: live.tools,
         config: {
           model: provider.defaultModel,
           temperature: provider.params.temperature,
@@ -372,7 +411,8 @@ export class SessionManager {
 
   private onStatus(live: LiveSession) {
     const active = isActive(live.state.status);
-    if (live.state.tabId !== null) void this.notifyTab(live.state.tabId, { type: 'iaw.agentState', active });
+    const tabs = live.tools?.tabIds ?? (live.state.tabId !== null ? [live.state.tabId] : []);
+    for (const id of tabs) void this.notifyTab(id, { type: 'iaw.agentState', active });
     if (!active && live.state.tabId !== null) this.overlayWanted.delete(live.state.tabId);
     this.updateKeepAlive();
   }

@@ -40,6 +40,10 @@ The side panel shows the task for the current tab:
 - **History:** earlier sessions, stored locally. Open one to read it or continue it.
 - **Provider switcher:** change the provider or model for the next run.
 
+### Tasks in several tabs
+
+To compare or collect across pages, IAW can open more tabs for a task. They open in the background, next to your tab, in a tab group named after the task, so you can keep working. The side panel of each of these tabs shows the same task. Closing one of them just removes it from the task; closing the tab where the task started stops the task.
+
 ## Approvals
 
 Some actions have consequences. IAW pauses before such an action and shows what it wants to do and why, for example *Click button "Create account"* with the reason *Submitting forms*. Choose **Approve** or **Decline**. When you decline, the agent is told and continues without that action.

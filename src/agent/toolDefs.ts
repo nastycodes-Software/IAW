@@ -6,7 +6,11 @@ import type { ToolSpec } from '../providers/types';
  * re-renders where possible.
  */
 
-const ref = { type: 'string', description: 'Element reference from the page snapshot, e.g. "e12" (or "f3.e7" for an element inside an iframe).' } as const;
+const ref = {
+  type: 'string',
+  description: 'Element reference from the page snapshot, e.g. "e12" ("f3.e7" inside an iframe, "t2.e5" in another tab of this task). The action runs in the tab the ref came from.',
+} as const;
+const tab = { type: 'string', description: 'Tab handle from list_tabs or open_tab, e.g. "t2".' } as const;
 
 export const PAGE_TOOLS: ToolSpec[] = [
   {
@@ -122,6 +126,27 @@ export const BROWSER_TOOLS: ToolSpec[] = [
     description: 'Go back in the tab history.',
     parameters: { type: 'object', properties: {} },
   },
+  {
+    name: 'open_tab',
+    description:
+      'Open an http(s) URL in a new background tab of this task (grouped with the task\'s other tabs) and make it the current tab. Use it to compare or collect information across pages while keeping the original page open.',
+    parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+  },
+  {
+    name: 'list_tabs',
+    description: 'List the tabs of this task with their handles (t1, t2, …), titles and URLs, and which one is current.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    name: 'switch_tab',
+    description: 'Make another tab of this task the current tab. Tools without a ref (get_page, find, read_text, navigate, …) act on the current tab.',
+    parameters: { type: 'object', properties: { tab }, required: ['tab'] },
+  },
+  {
+    name: 'close_tab',
+    description: 'Close a tab this task opened. The tab where the task started (t1) cannot be closed.',
+    parameters: { type: 'object', properties: { tab }, required: ['tab'] },
+  },
 ];
 
 export const SCREENSHOT_TOOL: ToolSpec = {
@@ -155,7 +180,9 @@ export const AGENT_TOOLS: ToolSpec[] = [
 ];
 
 /** Tools that change page or browser state (need verification and permission checks). */
-export const ACTION_TOOLS = new Set(['click', 'type_text', 'press_key', 'select_option', 'set_checked', 'navigate', 'go_back']);
+export const ACTION_TOOLS = new Set(['click', 'type_text', 'press_key', 'select_option', 'set_checked', 'navigate', 'go_back', 'open_tab']);
+/** Tools that load a URL the model chose (validated and classified like navigation). */
+export const NAVIGATION_TOOLS = new Set(['navigate', 'open_tab']);
 /** Tools whose result is a page observation that goes stale. */
 export const OBSERVATION_TOOLS = new Set(['get_page', 'find', 'read_text', 'screenshot']);
 
@@ -192,6 +219,14 @@ export function toolTitle(name: string, args: Record<string, unknown>, target?: 
       return `Open ${clip(s(args.url), 60)}`;
     case 'go_back':
       return 'Go back';
+    case 'open_tab':
+      return `Open ${clip(s(args.url), 60)} in a new tab`;
+    case 'list_tabs':
+      return 'List tabs';
+    case 'switch_tab':
+      return `Switch to tab ${s(args.tab)}`;
+    case 'close_tab':
+      return `Close tab ${s(args.tab)}`;
     case 'screenshot':
       return 'Take screenshot';
     case 'update_plan':

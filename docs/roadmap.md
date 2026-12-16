@@ -16,6 +16,7 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 | Multi-step tasks with plan and streaming | ✅ | `agent.spec.ts`, `agent.test.ts` |
 | Pause, resume, cancel, retry, step and time limits | ✅ | `agent.test.ts` |
 | Navigation during tasks | ✅ | `agent.spec.ts` |
+| Multi-tab tasks: background tabs in a task tab group, tab-qualified refs | ✅ | `multi-tab.spec.ts`, `frames.test.ts` |
 | Settings persistence and validation | ✅ | `agent.spec.ts`, `settings.test.ts` |
 | Light and dark themes, reduced motion | ✅ | `screens.spec.ts` (visual review) |
 
@@ -56,15 +57,14 @@ _Last updated: 2026-12-16 · Version 0.1.0_
 - **Iframes.** An action's effects are observed only in the frame that acted. `wait_for` and `read_text` without a ref read the top document. Frames smaller than 24×16 px are ignored.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this, except for native `<select>` choices, and types text without per-character key events.
 - **Native dialogs.** `alert` / `confirm` block page tools until the user closes them.
-- **Scope.** One active task per tab, and each task acts in a single tab.
+- **Scope.** One active task per tab. A task works in at most 8 tabs of one window, and background tabs cannot be captured as screenshots.
 - **Files.** No uploads or downloads.
 
 ## Next
 
 | # | Item | Why |
 | --- | --- | --- |
-| 1 | Multi-tab tasks with per-task tab groups | Comparing and collecting across pages |
-| 2 | Prompt caching and per-provider token budgets | Cost and latency on long tasks |
-| 3 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
-| 4 | Export and import of settings (without keys) and transcripts | Backup and sharing |
-| 5 | UI localisation (starting with German) | Risk keywords already cover English and German |
+| 1 | Prompt caching and per-provider token budgets | Cost and latency on long tasks |
+| 2 | Per-site remembered approvals, with an audit view | Fewer repeated approvals for trusted routines |
+| 3 | Export and import of settings (without keys) and transcripts | Backup and sharing |
+| 4 | UI localisation (starting with German) | Risk keywords already cover English and German |

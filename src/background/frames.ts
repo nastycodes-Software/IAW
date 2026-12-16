@@ -1,18 +1,29 @@
 import type { FrameSlot } from '../shared/tools';
 
 /**
- * Frame-aware refs. Every frame has its own content script and ref registry;
- * subframe refs carry the Chrome frame id ("f12.e3"), so the background can
- * route a call to the frame that owns the element. Pure helpers, unit-tested.
+ * Tab- and frame-aware refs. Every frame has its own content script and ref
+ * registry; subframe refs carry the Chrome frame id ("f12.e3"), so the
+ * background can route a call to the frame that owns the element. Refs in a
+ * task's additional tabs also carry the tab ("t2.e5", "t2.f12.e3"), so an
+ * action can never land in another tab than the one it was observed in.
+ * The task's first tab ("t1") keeps unprefixed refs. Pure helpers, unit-tested.
  */
 
-const FRAME_REF = /^f(\d+)\.e\d+$/;
+const REF = /^(?:t(\d+)\.)?(?:f(\d+)\.)?e\d+$/;
+
+const parse = (ref: unknown) => (typeof ref === 'string' ? REF.exec(ref.trim()) : null);
 
 /** Frame that owns a ref: 0 for top-frame refs ("e3") and anything unrecognised. */
 export function frameOfRef(ref: unknown): number {
-  if (typeof ref !== 'string') return 0;
-  const m = FRAME_REF.exec(ref.trim());
-  return m ? Number(m[1]) : 0;
+  const m = parse(ref);
+  return m?.[2] ? Number(m[2]) : 0;
+}
+
+/** Task tab that owns a ref: 1 for unprefixed refs, undefined for anything unrecognised. */
+export function tabOfRef(ref: unknown): number | undefined {
+  const m = parse(ref);
+  if (!m) return undefined;
+  return m[1] ? Number(m[1]) : 1;
 }
 
 /** Frame a tool call targets, from its `ref` (or get_page's `scope`). */
@@ -20,8 +31,20 @@ export function targetFrame(args: Record<string, unknown>): number {
   return frameOfRef(args.ref ?? args.scope);
 }
 
-/** Ref prefix of a frame's registry. */
-export const refPrefixFor = (frameId: number): string => (frameId === 0 ? 'e' : `f${frameId}.e`);
+/** Task tab a tool call targets through its `ref` or `scope`, if it names one. */
+export function targetTab(args: Record<string, unknown>): number | undefined {
+  return tabOfRef(args.ref ?? args.scope);
+}
+
+/** Ref prefix of a frame's registry, in the task tab with the given key. */
+export const refPrefixFor = (frameId: number, tabKey = 1): string => `${tabKey > 1 ? `t${tabKey}.` : ''}${frameId === 0 ? 'e' : `f${frameId}.e`}`;
+
+/** Parses a tab handle like "t2" (or "2"). */
+export function parseTabKey(v: unknown): number | undefined {
+  const m = typeof v === 'string' ? /^\s*t?(\d+)\s*$/i.exec(v) : typeof v === 'number' ? [String(v), String(v)] : null;
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n : undefined;
+}
 
 /**
  * Inserts each child frame's outline below its iframe line, indented one

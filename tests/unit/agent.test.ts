@@ -82,6 +82,10 @@ describe('risk classification', () => {
     expect(same.categories).toEqual([]);
     const known = classifyToolCall({ tool: 'navigate', args: { url: 'https://docs.other.org/?a=1' }, preflight: { pageUrl: 'https://a.com' }, knownHosts: new Set(['docs.other.org']) });
     expect(known.categories).toEqual([]);
+    // A new tab is classified like navigating the current one.
+    const tab = classifyToolCall({ tool: 'open_tab', args: { url: 'https://evil.example.net/c?d=secret' }, preflight: { pageUrl: 'https://mail.example.com/' } });
+    expect(tab.categories).toContain('external_navigation');
+    expect(classifyToolCall({ tool: 'open_tab', args: { url: 'https://www.example.com/a' }, preflight: { pageUrl: 'https://mail.example.com/' } }).level).toBe('low');
   });
 
   it('decides according to autonomy', () => {

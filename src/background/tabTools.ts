@@ -4,7 +4,7 @@ import type { ContentRequest } from '../shared/messages';
 import type { FramePointResponse, FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import { createLogger } from '../shared/logger';
 import { loadSettings } from '../platform/settingsStore';
-import { labelFrameMatches, originOf, refPrefixFor, spliceFrames, targetFrame } from './frames';
+import { labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, targetFrame, targetTab } from './frames';
 import { TrustedInput } from './trustedInput';
 
 const log = createLogger('tools');
@@ -195,29 +195,110 @@ async function captureScreenshot(tabId: number): Promise<ToolResult> {
   return { ok: true, output: `Screenshot of the visible viewport.\n${await pageSummary(tabId)}`, summary: 'Captured viewport', image: { mediaType: 'image/jpeg', data } };
 }
 
-/** ToolHost that drives a specific browser tab, including its iframes. */
+/** A tab the task works in. `key` is the model-facing handle ("t1", "t2", …). */
+export interface TaskTab {
+  key: number;
+  id: number;
+}
+
+/** Persisted state of a task's tabs, so a retry after a service-worker restart keeps them. */
+export interface TaskTabsState {
+  tabs: TaskTab[];
+  current: number;
+  groupId?: number;
+}
+
+export interface TabToolHostOptions {
+  /** Title for the task's tab group. */
+  title?: string;
+  restore?: TaskTabsState;
+  /** Called whenever the task's tabs change. */
+  onTabsChanged?: (state: TaskTabsState) => void;
+}
+
+const BROWSER_ONLY = new Set(['navigate', 'go_back', 'screenshot', 'find', 'open_tab', 'list_tabs', 'switch_tab', 'close_tab']);
+const MAX_TASK_TABS = 8;
+
+const tabLabel = (key: number) => `t${key}`;
+
+/**
+ * ToolHost that drives the tabs of one task, including their iframes. The
+ * task starts in its home tab ("t1"); open_tab adds tabs, which are grouped
+ * in a tab group for the task. Refs carry their tab, so actions go to the tab
+ * an element was observed in; tools without a ref use the current tab.
+ */
 export class TabToolHost implements ToolHost {
-  constructor(readonly tabId: number) {}
+  private tabs: TaskTab[];
+  private current: number;
+  private groupId: number | undefined;
+
+  constructor(
+    homeTabId: number,
+    private readonly opts: TabToolHostOptions = {},
+  ) {
+    const restored = opts.restore?.tabs[0]?.id === homeTabId ? opts.restore : undefined;
+    this.tabs = restored?.tabs.map((t) => ({ ...t })) ?? [{ key: 1, id: homeTabId }];
+    this.current = restored?.current ?? 1;
+    this.groupId = restored?.groupId;
+  }
+
+  /** Chrome ids of the task's tabs, home tab first. */
+  get tabIds(): number[] {
+    return this.tabs.map((t) => t.id);
+  }
+
+  get homeTabId(): number {
+    return this.tabs[0]!.id;
+  }
+
+  /** The user closed a tab: forget it. */
+  forgetTab(tabId: number) {
+    const tab = this.tabs.find((t) => t.id === tabId);
+    if (!tab || tab.key === 1) return;
+    this.tabs = this.tabs.filter((t) => t !== tab);
+    if (this.current === tab.key) this.current = 1;
+    this.changed();
+  }
+
+  private changed() {
+    this.opts.onTabsChanged?.({ tabs: this.tabs.map((t) => ({ ...t })), current: this.current, groupId: this.groupId });
+  }
+
+  private tab(key: number): TaskTab {
+    const tab = this.tabs.find((t) => t.key === key);
+    if (!tab) throw new ToolInputError(`There is no tab ${tabLabel(key)} in this task. Call list_tabs to see the open tabs.`);
+    return tab;
+  }
+
+  /** The tab a call targets: the one its ref names, else the current tab. */
+  private tabFor(args: Record<string, unknown>): TaskTab {
+    return this.tab(targetTab(args) ?? this.current);
+  }
+
+  private async summary(tab: TaskTab): Promise<string> {
+    const head = this.tabs.length > 1 ? `Tab: ${tabLabel(tab.key)}\n` : '';
+    return `${head}${await pageSummary(tab.id)}`;
+  }
 
   /**
    * Runs a page tool in the frame that owns its target and follows
    * delegations (the target was an iframe, or focus is inside one).
    */
-  private async callPage(name: string, args: Record<string, unknown>, frameId: number, opts: { preflight?: boolean; maxChars?: number; timeoutMs?: number } = {}) {
+  private async callPage(tab: TaskTab, name: string, args: Record<string, unknown>, frameId: number, opts: { preflight?: boolean; maxChars?: number; timeoutMs?: number } = {}) {
     for (let hop = 0; hop <= MAX_FRAME_DEPTH; hop++) {
       const parent = frameId;
       try {
-        await ensureContentScript(this.tabId, frameId);
+        await ensureContentScript(tab.id, frameId);
       } catch (err) {
         if (frameId !== 0 && isMissingFrameError(err)) throw new FrameGoneError('The iframe that held this element is gone (the page changed). Call get_page to observe the current state.');
         throw err;
       }
       const embedded = name === 'get_page' && frameId !== 0 ? { maxChars: opts.maxChars ?? 14_000 } : undefined;
-      const res = await sendToPage(this.tabId, { type: 'iaw.tool', name, args, preflight: opts.preflight, refPrefix: refPrefixFor(frameId), embedded }, frameId, opts.timeoutMs);
+      const res = await sendToPage(tab.id, { type: 'iaw.tool', name, args, preflight: opts.preflight, refPrefix: refPrefixFor(frameId, tab.key), embedded }, frameId, opts.timeoutMs);
       if (!res) throw new Error('The page did not answer.');
       if (!res.ok) throw new Error(res.error);
       if ('delegate' in res) {
-        const child = await this.frameForToken(res.delegate.token, parent);
+        const child = await this.frameForToken(tab.id, res.delegate.token, parent);
         if (child === null) throw new Error('The content of this iframe is not accessible to IAW.');
         frameId = child;
         args = res.delegate.args;
@@ -233,25 +314,25 @@ export class TabToolHost implements ToolHost {
    * one is late, the frame may lack the content script: inject, ask the
    * parent to re-send its tokens, and wait once more.
    */
-  private async frameForToken(token: string, parentFrameId: number): Promise<number | null> {
+  private async frameForToken(tabId: number, token: string, parentFrameId: number): Promise<number | null> {
     for (const wait of [400, 1500]) {
       const deadline = Date.now() + wait;
       for (;;) {
         const hit = frameTokens.get(token);
-        if (hit && hit.tabId === this.tabId) return hit.frameId;
+        if (hit && hit.tabId === tabId) return hit.frameId;
         if (Date.now() > deadline) break;
         await sleep(25);
       }
       if (wait === 400) {
-        await prepareFrames(this.tabId);
-        await sendToPage(this.tabId, { type: 'iaw.repostFrameTokens' }, parentFrameId, FRAME_TIMEOUT_MS).catch(() => undefined);
+        await prepareFrames(tabId);
+        await sendToPage(tabId, { type: 'iaw.repostFrameTokens' }, parentFrameId, FRAME_TIMEOUT_MS).catch(() => undefined);
       }
     }
     return null;
   }
 
   /** Splices child-frame outlines into a get_page result, recursively and within a budget. */
-  private async expandFrames(output: string, slots: FrameSlot[] | undefined, parentFrameId: number, args: Record<string, unknown>, level: number, budget: { left: number; frames: number; interactive: number }): Promise<string> {
+  private async expandFrames(tab: TaskTab, output: string, slots: FrameSlot[] | undefined, parentFrameId: number, args: Record<string, unknown>, level: number, budget: { left: number; frames: number; interactive: number }): Promise<string> {
     if (!slots?.length) return output;
     const children = new Map<string, string>();
     for (const slot of slots) {
@@ -261,13 +342,13 @@ export class TabToolHost implements ToolHost {
       }
       budget.frames++;
       try {
-        const frameId = await this.frameForToken(slot.token, parentFrameId);
+        const frameId = await this.frameForToken(tab.id, slot.token, parentFrameId);
         if (frameId === null) throw new Error('IAW cannot access this frame');
-        const { res } = await this.callPage('get_page', { full_page: args.full_page }, frameId, { maxChars: Math.min(8_000, budget.left), timeoutMs: FRAME_TIMEOUT_MS });
+        const { res } = await this.callPage(tab, 'get_page', { full_page: args.full_page }, frameId, { maxChars: Math.min(8_000, budget.left), timeoutMs: FRAME_TIMEOUT_MS });
         if (!('result' in res)) throw new Error('Unexpected response.');
         budget.left -= res.result.output.length;
         budget.interactive += Number(/^(\d+) interactive/.exec(res.result.summary)?.[1] ?? 0);
-        children.set(slot.token, await this.expandFrames(res.result.output, res.result.frames, frameId, args, level + 1, budget));
+        children.set(slot.token, await this.expandFrames(tab, res.result.output, res.result.frames, frameId, args, level + 1, budget));
       } catch (err) {
         children.set(slot.token, `(frame content not available: ${err instanceof Error ? err.message : String(err)})`);
       }
@@ -275,27 +356,28 @@ export class TabToolHost implements ToolHost {
     return spliceFrames(output, slots, children);
   }
 
-  private async getPage(args: Record<string, unknown>): Promise<ToolResult> {
-    await prepareFrames(this.tabId);
-    const { res, frameId } = await this.callPage('get_page', args, targetFrame(args));
+  private async getPage(tab: TaskTab, args: Record<string, unknown>): Promise<ToolResult> {
+    await prepareFrames(tab.id);
+    const { res, frameId } = await this.callPage(tab, 'get_page', args, targetFrame(args));
     if (!('result' in res)) throw new Error('Unexpected response from page.');
     const { frames, ...result } = res.result;
     const budget = { left: FRAME_BUDGET, frames: 0, interactive: 0 };
-    let output = await this.expandFrames(result.output, frames, frameId, args, 1, budget);
-    if (frameId !== 0) output = `${await pageSummary(this.tabId)}\nShowing the content of an iframe.\n\n${output}`;
+    let output = await this.expandFrames(tab, result.output, frames, frameId, args, 1, budget);
+    if (frameId !== 0) output = `${await this.summary(tab)}\nShowing the content of an iframe.\n\n${output}`;
+    else if (this.tabs.length > 1) output = `Tab: ${tabLabel(tab.key)}\n${output}`;
     const own = Number(/^(\d+) interactive/.exec(result.summary)?.[1] ?? 0);
     const summary = budget.frames ? `${own + budget.interactive} interactive elements in ${budget.frames + 1} frames` : result.summary;
     return { ...result, output, summary };
   }
 
-  private async find(args: Record<string, unknown>): Promise<ToolResult> {
-    const { res } = await this.callPage('find', args, 0);
+  private async find(tab: TaskTab, args: Record<string, unknown>): Promise<ToolResult> {
+    const { res } = await this.callPage(tab, 'find', args, 0);
     if (!('result' in res)) throw new Error('Unexpected response from page.');
     const lines = res.result.output.split('\n').filter((l) => /^\[[^\]]+\] /.test(l));
-    for (const frame of (await prepareFrames(this.tabId)).slice(0, MAX_FRAMES)) {
+    for (const frame of (await prepareFrames(tab.id)).slice(0, MAX_FRAMES)) {
       if (lines.length >= MAX_FIND_MATCHES) break;
       try {
-        const sub = await this.callPage('find', args, frame.frameId, { timeoutMs: FRAME_TIMEOUT_MS });
+        const sub = await this.callPage(tab, 'find', args, frame.frameId, { timeoutMs: FRAME_TIMEOUT_MS });
         if ('result' in sub.res) lines.push(...labelFrameMatches(sub.res.result.output, frame.title));
       } catch (err) {
         log.debug('find in frame failed', { frameId: frame.frameId, err });
@@ -306,15 +388,97 @@ export class TabToolHost implements ToolHost {
     return { ok: true, output: shown.join('\n'), summary: `${shown.length} match${shown.length === 1 ? '' : 'es'}` };
   }
 
-  async preflight(name: string, args: Record<string, unknown>): Promise<ToolPreflight | undefined> {
-    const tab = await chrome.tabs.get(this.tabId);
-    if (name === 'navigate' || name === 'go_back' || name === 'screenshot') return { pageUrl: tab.url ?? '' };
-    if (name === 'find') return { pageUrl: tab.url ?? '' };
+  // ---------- tabs ----------
+
+  private async openTab(url: string): Promise<ToolResult> {
+    if (this.tabs.length >= MAX_TASK_TABS) return { ok: false, output: `This task already has ${MAX_TASK_TABS} tabs. Close one with close_tab first.`, summary: 'Too many tabs' };
+    const home = await chrome.tabs.get(this.homeTabId);
+    const last = await chrome.tabs.get(this.tabs.at(-1)!.id).catch(() => home);
+    const created = await chrome.tabs.create({ url, active: false, windowId: home.windowId, index: last.index + 1, openerTabId: home.id });
+    const key = Math.max(...this.tabs.map((t) => t.key)) + 1;
+    const tab = { key, id: created.id! };
+    this.tabs.push(tab);
+    this.current = key;
+    await this.addToGroup(tab.id, home);
+    this.changed();
+    const loaded = await waitForTabLoad(tab.id);
+    if (isScriptableUrl(loaded.url)) await ensureContentScript(tab.id).catch(() => undefined);
+    return {
+      ok: true,
+      output: `Opened tab ${tabLabel(key)} in the background; it is now the current tab.\n${await this.summary(tab)}`,
+      summary: `Opened ${tabLabel(key)}: ${hostOf(loaded.url ?? url)}`,
+      navigated: true,
+    };
+  }
+
+  /** Puts a new tab in the task's tab group, creating it (with the home tab, unless that is in a group already). */
+  private async addToGroup(tabId: number, home: chrome.tabs.Tab) {
+    if (!chrome.tabs.group) return;
     try {
-      const { res, frameId } = await this.callPage(name, args, targetFrame(args), { preflight: true });
+      if (this.groupId !== undefined) {
+        try {
+          await chrome.tabs.group({ groupId: this.groupId, tabIds: [tabId] });
+          return;
+        } catch {
+          this.groupId = undefined; // the user removed the group
+        }
+      }
+      const homeUngrouped = home.groupId === undefined || home.groupId === -1;
+      this.groupId = await chrome.tabs.group({ tabIds: homeUngrouped ? [home.id!, tabId] : [tabId], createProperties: { windowId: home.windowId } });
+      const title = this.opts.title ? `IAW · ${this.opts.title}` : 'IAW';
+      await chrome.tabGroups?.update(this.groupId, { title: title.length > 40 ? `${title.slice(0, 39)}…` : title, color: 'blue' });
+    } catch (err) {
+      log.debug('tab grouping failed', err);
+    }
+  }
+
+  private async listTabs(): Promise<ToolResult> {
+    const lines: string[] = [];
+    for (const t of [...this.tabs]) {
+      const info = await chrome.tabs.get(t.id).catch(() => null);
+      if (!info) {
+        this.forgetTab(t.id);
+        continue;
+      }
+      lines.push(`${tabLabel(t.key)}${t.key === this.current ? ' (current)' : ''}${t.key === 1 ? ' (where the task started)' : ''}: ${info.title ?? ''} – ${info.url ?? ''}`);
+    }
+    return { ok: true, output: lines.join('\n'), summary: `${lines.length} tab${lines.length === 1 ? '' : 's'}` };
+  }
+
+  private async switchTab(args: Record<string, unknown>): Promise<ToolResult> {
+    const key = parseTabKey(args.tab);
+    if (key === undefined) throw new ToolInputError('Missing or invalid "tab", e.g. "t2". Call list_tabs to see the open tabs.');
+    const tab = this.tab(key);
+    await chrome.tabs.get(tab.id).catch(() => {
+      this.forgetTab(tab.id);
+      throw new ToolInputError(`Tab ${tabLabel(key)} was closed.`);
+    });
+    this.current = key;
+    this.changed();
+    return { ok: true, output: `Tab ${tabLabel(key)} is now the current tab. Observe it before acting.\n${await this.summary(tab)}`, summary: `Switched to ${tabLabel(key)}` };
+  }
+
+  private async closeTab(args: Record<string, unknown>): Promise<ToolResult> {
+    const key = parseTabKey(args.tab);
+    if (key === undefined) throw new ToolInputError('Missing or invalid "tab", e.g. "t2".');
+    if (key === 1) return { ok: false, output: 'Tab t1 is where the task started; IAW does not close it.', summary: 'Cannot close t1' };
+    const tab = this.tab(key);
+    await chrome.tabs.remove(tab.id).catch(() => undefined);
+    this.forgetTab(tab.id);
+    return { ok: true, output: `Closed tab ${tabLabel(key)}. The current tab is ${tabLabel(this.current)}.`, summary: `Closed ${tabLabel(key)}` };
+  }
+
+  // ---------- ToolHost ----------
+
+  async preflight(name: string, args: Record<string, unknown>): Promise<ToolPreflight | undefined> {
+    const tab = name === 'switch_tab' || name === 'close_tab' ? this.tab(parseTabKey(args.tab) ?? this.current) : this.tabFor(args);
+    if (BROWSER_ONLY.has(name)) return { pageUrl: (await chrome.tabs.get(tab.id)).url ?? '' };
+    try {
+      const { res, frameId } = await this.callPage(tab, name, args, targetFrame(args), { preflight: true });
       if (!('preflight' in res)) return undefined;
       const pf = res.preflight;
       if (frameId !== 0 && pf.target) pf.target = `${pf.target} (in an iframe from ${originOf(pf.pageUrl)})`;
+      if (tab.key !== 1 && pf.target) pf.target = `${pf.target} (in tab ${tabLabel(tab.key)})`;
       return pf;
     } catch (err) {
       if (err instanceof FrameGoneError) throw new Error(err.message);
@@ -324,34 +488,54 @@ export class TabToolHost implements ToolHost {
 
   async execute(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolResult> {
     if (signal.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+    try {
+      return await this.executeIn(name, args);
+    } catch (err) {
+      if (err instanceof ToolInputError) return { ok: false, output: err.message, summary: err.message.length > 80 ? `${err.message.slice(0, 79)}…` : err.message };
+      throw err;
+    }
+  }
+
+  private async executeIn(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    switch (name) {
+      case 'open_tab':
+        return this.openTab(String(args.url));
+      case 'list_tabs':
+        return this.listTabs();
+      case 'switch_tab':
+        return this.switchTab(args);
+      case 'close_tab':
+        return this.closeTab(args);
+    }
+    const tab = this.tabFor(args);
     switch (name) {
       case 'navigate': {
         const url = String(args.url);
-        await chrome.tabs.update(this.tabId, { url });
-        const tab = await waitForTabLoad(this.tabId);
-        if (isScriptableUrl(tab.url)) await ensureContentScript(this.tabId).catch(() => undefined);
-        return { ok: true, output: `Navigation finished.\n${await pageSummary(this.tabId)}`, summary: `Opened ${new URL(tab.url ?? url).host}`, navigated: true };
+        await chrome.tabs.update(tab.id, { url });
+        const loaded = await waitForTabLoad(tab.id);
+        if (isScriptableUrl(loaded.url)) await ensureContentScript(tab.id).catch(() => undefined);
+        return { ok: true, output: `Navigation finished.\n${await this.summary(tab)}`, summary: `Opened ${hostOf(loaded.url ?? url)}`, navigated: true };
       }
       case 'go_back': {
-        const before = (await chrome.tabs.get(this.tabId)).url;
-        await chrome.tabs.goBack(this.tabId).catch(() => undefined);
-        const tab = await waitForTabLoad(this.tabId);
-        if (tab.url === before) return { ok: false, output: 'Could not go back – there is no previous page in this tab.', summary: 'No history' };
-        await ensureContentScript(this.tabId).catch(() => undefined);
-        return { ok: true, output: `Went back.\n${await pageSummary(this.tabId)}`, summary: 'Went back', navigated: true };
+        const before = (await chrome.tabs.get(tab.id)).url;
+        await chrome.tabs.goBack(tab.id).catch(() => undefined);
+        const loaded = await waitForTabLoad(tab.id);
+        if (loaded.url === before) return { ok: false, output: 'Could not go back – there is no previous page in this tab.', summary: 'No history' };
+        await ensureContentScript(tab.id).catch(() => undefined);
+        return { ok: true, output: `Went back.\n${await this.summary(tab)}`, summary: 'Went back', navigated: true };
       }
       case 'screenshot':
-        return captureScreenshot(this.tabId);
+        return captureScreenshot(tab.id);
     }
 
-    await ensureContentScript(this.tabId);
-    const urlBefore = (await chrome.tabs.get(this.tabId)).url;
+    await ensureContentScript(tab.id);
+    const urlBefore = (await chrome.tabs.get(tab.id)).url;
     const startFrame = targetFrame(args);
     try {
-      if (name === 'get_page') return await this.getPage(args);
-      if (name === 'find') return await this.find(args);
-      const call = () => this.callPage(name, args, startFrame);
-      const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(this.tabId, call) : await call();
+      if (name === 'get_page') return await this.getPage(tab, args);
+      if (name === 'find') return await this.find(tab, args);
+      const call = () => this.callPage(tab, name, args, startFrame);
+      const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(tab.id, call) : await call();
       if (!('result' in res)) throw new Error('Unexpected response from page.');
       const result = res.result;
       if (frameId !== 0 && ACTION_TOOLS.has(name)) {
@@ -362,12 +546,12 @@ export class TabToolHost implements ToolHost {
       if (err instanceof FrameGoneError) return { ok: false, output: err.message, summary: 'Iframe gone' };
       if (!isDisconnectError(err)) throw err;
       // The page unloaded while handling the action – usually a navigation caused by it.
-      const tab = await waitForTabLoad(this.tabId);
-      if (isScriptableUrl(tab.url)) await ensureContentScript(this.tabId).catch(() => undefined);
-      if (tab.url !== urlBefore || (tab.status === 'complete' && startFrame === 0)) {
+      const loaded = await waitForTabLoad(tab.id);
+      if (isScriptableUrl(loaded.url)) await ensureContentScript(tab.id).catch(() => undefined);
+      if (loaded.url !== urlBefore || (loaded.status === 'complete' && startFrame === 0)) {
         return {
           ok: true,
-          output: `The action caused the page to navigate/reload.\n${await pageSummary(this.tabId)}\nObserve the new page before continuing.`,
+          output: `The action caused the page to navigate/reload.\n${await this.summary(tab)}\nObserve the new page before continuing.`,
           summary: 'Page navigated',
           navigated: true,
         };
@@ -381,5 +565,16 @@ export class TabToolHost implements ToolHost {
       }
       throw err;
     }
+  }
+}
+
+/** Mistakes in the model's arguments: reported to the model as a failed result. */
+class ToolInputError extends Error {}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
   }
 }

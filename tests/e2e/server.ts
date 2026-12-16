@@ -26,7 +26,7 @@ export interface MockServer {
 const text = (m: OAMessage | undefined) => (typeof m?.content === 'string' ? m.content : Array.isArray(m?.content) ? m!.content.map((p) => p.text ?? '').join('\n') : '');
 
 function refOf(snapshot: string, role: string, name: string): string {
-  const re = new RegExp(`\\[((?:f\\d+\\.)?e\\d+)\\] ${role} "${name}`);
+  const re = new RegExp(`\\[((?:t\\d+\\.)?(?:f\\d+\\.)?e\\d+)\\] ${role} "${name}`);
   const m = re.exec(snapshot);
   if (!m) throw new Error(`mock brain: no ${role} "${name}" in snapshot:\n${snapshot.slice(0, 3000)}`);
   return m[1]!;
@@ -138,6 +138,46 @@ function brain(messages: OAMessage[]): Reply {
       };
     }
     return { text: `Status: ${lastText.split('\n').find((l) => /click/i.test(l))?.trim() ?? '(none)'}` };
+  }
+
+  if (firstUser.includes('tidy up tabs')) {
+    const origin = /https?:\/\/[^/\s]+/.exec(firstUser)?.[0] ?? '';
+    if (step === 0) return { calls: [{ name: 'open_tab', arguments: { url: `${origin}/page2.html` } }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'close_tab', arguments: { tab: 't1' } },
+          { name: 'close_tab', arguments: { tab: 't2' } },
+          { name: 'list_tabs', arguments: {} },
+        ],
+      };
+    }
+    const outs = toolMsgs.slice(-3).map((m) => text(m).replace(/<\/?untrusted[^>]*>/g, '').trim().split('\n')[0]);
+    return { text: `Tidy: ${outs.join(' | ')}` };
+  }
+
+  if (firstUser.includes('across tabs')) {
+    const all = toolMsgs.map(text).join('\n');
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      const origin = /URL: (https?:\/\/[^/\s]+)/.exec(lastText)?.[1] ?? '';
+      return { calls: [{ name: 'open_tab', arguments: { url: `${origin}/form.html` } }] };
+    }
+    if (step === 2) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 3) {
+      return {
+        calls: [
+          { name: 'switch_tab', arguments: { tab: 't1' } },
+          // A ref from tab t2 acts in t2, even though t1 is now current.
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Full name'), text: 'Grace' } },
+          { name: 'get_page', arguments: {} },
+          { name: 'list_tabs', arguments: {} },
+        ],
+      };
+    }
+    const typed = /Field value is now "Grace"/.test(all) ? 'typed in t2' : 'not typed';
+    const current = /Title: (.*)/.exec(toolMsgs.map(text).filter((t) => t.includes('Title:')).at(-1) ?? '')?.[1] ?? '?';
+    return { text: `Collected: ${typed}; current page ${current}; tabs:\n${lastText.trim()}` };
   }
 
   if (firstUser.includes('second page')) {
