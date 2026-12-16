@@ -283,7 +283,7 @@ function Workspace({ settings }: { settings: Settings }) {
                   aria-label="AI provider"
                   value={settings.activeProviderId ?? ''}
                   className="!h-7 !w-auto max-w-[220px] !border-transparent !bg-transparent !px-1 text-xs text-muted hover:!bg-surface-2"
-                  onChange={(e) => void updateSettings((s) => void (s.activeProviderId = e.target.value))}
+                  onChange={({ target: { value } }) => void updateSettings((s) => void (s.activeProviderId = value))}
                 >
                   {settings.providers.length === 0 && <option value="">No provider</option>}
                   {settings.providers.map((p) => (

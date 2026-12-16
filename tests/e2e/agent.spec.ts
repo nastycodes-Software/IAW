@@ -189,6 +189,23 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     await expect(page.getByText('Mock', { exact: true })).toBeVisible();
   });
 
+  test('text, number and select fields in settings save what was entered', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const stored = () => sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings as { agent: { maxSteps: number }; history: { retentionDays: number }; logging: { level: string } });
+    const page = await context.newPage();
+    await page.goto(`chrome-extension://${extensionId}/options/index.html#agent`);
+    await page.getByRole('spinbutton').first().fill('42');
+    await expect.poll(async () => (await stored()).agent?.maxSteps).toBe(42);
+    await page.goto(`chrome-extension://${extensionId}/options/index.html#history`);
+    await page.getByRole('spinbutton').first().fill('7');
+    await expect.poll(async () => (await stored()).history?.retentionDays).toBe(7);
+    await page.getByRole('combobox').selectOption('debug');
+    await expect.poll(async () => (await stored()).logging?.level).toBe('debug');
+    await page.reload();
+    await expect(page.getByRole('spinbutton').first()).toHaveValue('7');
+    await expect(page.getByRole('combobox')).toHaveValue('debug');
+  });
+
   test('local endpoints that reject extension origins still work (Origin stripped)', async ({ context, sw, server, extensionId }) => {
     await sw.evaluate(
       async ({ baseUrl }) => {

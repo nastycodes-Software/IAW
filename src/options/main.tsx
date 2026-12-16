@@ -90,10 +90,10 @@ function AgentSection({ s }: { s: Settings }) {
       </Group>
       <Group title="Limits">
         <Row title="Maximum steps per task" description="Model calls per run before IAW pauses with a retry option.">
-          <Input type="number" min={1} max={200} className="!w-24" value={s.agent.maxSteps} onChange={(e) => save((d) => void (d.agent.maxSteps = Number(e.target.value)))} />
+          <Input type="number" min={1} max={200} className="!w-24" value={s.agent.maxSteps} onChange={({ target: { value } }) => save((d) => void (d.agent.maxSteps = Number(value)))} />
         </Row>
         <Row title="Maximum duration (seconds)">
-          <Input type="number" min={30} max={3600} className="!w-24" value={s.agent.maxDurationSec} onChange={(e) => save((d) => void (d.agent.maxDurationSec = Number(e.target.value)))} />
+          <Input type="number" min={30} max={3600} className="!w-24" value={s.agent.maxDurationSec} onChange={({ target: { value } }) => save((d) => void (d.agent.maxDurationSec = Number(value)))} />
         </Row>
         <Row title="Allow screenshots" description="Lets vision-capable models look at the visible page when the DOM is not enough.">
           <Switch label="Allow screenshots" checked={s.agent.allowScreenshots} onChange={(v) => save((d) => void (d.agent.allowScreenshots = v))} />
@@ -303,10 +303,10 @@ function HistorySection({ s }: { s: Settings }) {
           <Switch label="Keep history" checked={s.history.enabled} onChange={(v) => save((d) => void (d.history.enabled = v))} />
         </Row>
         <Row title="Delete tasks older than (days)">
-          <Input type="number" min={1} className="!w-24" value={s.history.retentionDays} onChange={(e) => save((d) => void (d.history.retentionDays = Number(e.target.value)))} />
+          <Input type="number" min={1} className="!w-24" value={s.history.retentionDays} onChange={({ target: { value } }) => save((d) => void (d.history.retentionDays = Number(value)))} />
         </Row>
         <Row title="Maximum stored tasks">
-          <Input type="number" min={10} className="!w-24" value={s.history.maxSessions} onChange={(e) => save((d) => void (d.history.maxSessions = Number(e.target.value)))} />
+          <Input type="number" min={10} className="!w-24" value={s.history.maxSessions} onChange={({ target: { value } }) => save((d) => void (d.history.maxSessions = Number(value)))} />
         </Row>
         <Row title="Clear history" description="Deletes all finished tasks. Running tasks are kept.">
           <Button
@@ -323,7 +323,7 @@ function HistorySection({ s }: { s: Settings }) {
       </Group>
       <Group title="Diagnostics">
         <Row title="Log level" description="Logs go to the extension's service-worker console. Secrets are always redacted.">
-          <Select className="!w-32" value={s.logging.level} onChange={(e) => save((d) => void (d.logging.level = e.target.value as Settings['logging']['level']))}>
+          <Select className="!w-32" value={s.logging.level} onChange={({ target: { value } }) => save((d) => void (d.logging.level = value as Settings['logging']['level']))}>
             <option value="error">Errors</option>
             <option value="warn">Warnings</option>
             <option value="info">Info</option>
