@@ -25,14 +25,15 @@ test.describe('Native dialogs', () => {
     // The prompt (Rename, with accept_dialog) also asks.
     await expect(card).toContainText('Answers OK', { timeout: 20_000 });
     await card.getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(ws.getByText('Done. Status: renamed to Q4')).toBeVisible({ timeout: 20_000 });
+    await expect(ws.getByText('Done. Status: renamed to Q4. Later dialog reported: yes')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('#later')).toHaveText('Reminder: shown');
 
     // What the agent was told about the first, cancelled dialog.
     await ws.getByText('Click button "Remove report"').first().click();
     await expect(ws.getByText(/asked for confirmation: “Delete the report “Q3”\?” – IAW answered Cancel/).first()).toBeVisible();
 
     // Once IAW is done, the page's own dialogs open as usual.
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(500);
     const messages: string[] = [];
     page.once('dialog', (d) => {
       messages.push(d.message());

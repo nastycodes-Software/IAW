@@ -8,6 +8,7 @@ import { framePoint, isTopFrame, listenForFrameToken, repostFrameTokens } from '
 import { RefRegistry } from './dom/refs';
 import { describeElement, isOwnUi } from './dom/semantics';
 import { meaningfulTargetAt, selectionInfo } from './dom/text';
+import { stopDialogs } from './dom/dialogs';
 import { ACCENTS, AgentIndicator } from './indicator';
 import { handleToolRequest } from './tools';
 
@@ -145,6 +146,10 @@ import { handleToolRequest } from './tools';
         return false;
       case 'iaw.agentState':
         indicator.setActive(msg.active);
+        sendResponse({ ok: true });
+        return false;
+      case 'iaw.dialogsOff':
+        stopDialogs();
         sendResponse({ ok: true });
         return false;
       case 'iaw.tool': {

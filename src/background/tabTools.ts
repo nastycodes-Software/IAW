@@ -22,8 +22,6 @@ const MAX_FIND_MATCHES = 25;
 const FRAME_TEXT_BUDGET = 6_000;
 /** Page tools that may ask for trusted input while they run. */
 const INPUT_TOOLS = new Set(['click', 'hover', 'type_text', 'press_key', 'set_checked', 'select_option']);
-/** Page tools whose action may open a native dialog: the dialog guard is installed in their frame first. */
-const DIALOG_TOOLS = new Set([...INPUT_TOOLS, 'upload_file']);
 
 export function isScriptableUrl(url: string | undefined): boolean {
   return !!url && /^https?:\/\//i.test(url) && !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(url);
@@ -317,7 +315,7 @@ export class TabToolHost implements ToolHost {
         if (frameId !== 0 && isMissingFrameError(err)) throw new FrameGoneError('The iframe that held this element is gone (the page changed). Call get_page to observe the current state.');
         throw err;
       }
-      if (!opts.preflight && DIALOG_TOOLS.has(name)) {
+      if (!opts.preflight) {
         await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, world: 'MAIN', func: installDialogGuard }).catch((err: unknown) => log.debug('dialog guard failed', err));
       }
       const embedded = name === 'get_page' && frameId !== 0 ? { maxChars: opts.maxChars ?? 14_000 } : undefined;

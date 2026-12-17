@@ -65,7 +65,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 
 - **Iframes.** After an action in an iframe, IAW observes that frame and the page around it, but not sibling iframes. Frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this: it types key by key and changes native selects with arrow keys. Exceptions: texts over 200 characters or with line breaks are inserted at once, and selects on macOS stay synthetic.
-- **Native dialogs.** Answered only during an action and 1.5 s after it. A dialog that appears later, and `beforeunload` prompts, block page tools until the user closes them.
+- **Native dialogs.** `alert`, `confirm` and `prompt` are answered while a task runs. *Leave site?* prompts (`beforeunload`) come from the browser and still wait for the user.
 - **Scope.** One active task per tab, and a task works in at most 8 tabs of one window (by design, to keep tasks reviewable). Background tabs can be captured as screenshots only with trusted input on.
 - **Files.** Uploads work with files the user attached, through file inputs and drop zones, but not with uploaders that only use `showOpenFilePicker()` or paste. Downloads that a page starts go to the browser's normal download handling; IAW does not read downloaded files.
 

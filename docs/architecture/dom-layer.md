@@ -96,7 +96,7 @@ In a subframe, the content script sends its own viewport coordinates. The backgr
 
 ## Native dialogs
 
-`alert`, `confirm` and `prompt` block the page's script until someone answers, so a page tool would wait for the user. Before an action, the background installs a small guard in the target frame's own world (`background/dialogGuard.ts`, `chrome.scripting` with `world: "MAIN"`). It wraps the three functions. The content script arms it for the action and 1.5 s after it (`dom/dialogs.ts`); armed, a dialog does not open:
+`alert`, `confirm` and `prompt` block the page's script until someone answers, so a page tool would wait for the user. Before an action, the background installs a small guard in the target frame's own world (`background/dialogGuard.ts`, `chrome.scripting` with `world: "MAIN"`). It wraps the three functions. Every page tool arms it in its frame for two minutes, so it stays armed while a task works there, between the agent's steps too (`dom/dialogs.ts`). When the task stops, the background disarms it in every frame of the task's tabs. Armed, a dialog does not open:
 
 | Dialog | IAW's answer | With `accept_dialog: true` |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ In a subframe, the content script sends its own viewport coordinates. The backgr
 | `confirm` | Cancel (`false`) | OK (`true`) |
 | `prompt` | Cancel (`null`) | `dialog_text`, else the default value |
 
-The guard reports each dialog to the content script, and the tool result quotes it with the answer. Cancel is the safe default. To confirm, the agent repeats the action with `accept_dialog`, which the policy rates at least medium and classifies by the dialog's text, so *Delete all invoices?* asks like a delete button. Unarmed, the original functions run: the page's own dialogs work as usual for the user. A dialog that opens later than the grace period, or a `beforeunload` prompt, still blocks; the page tool then times out with a hint to close it.
+The guard reports each dialog to the content script, and the tool result quotes it with the answer; a dialog that opened between two steps is quoted at the start of the next tool result in that frame (*Since IAW's last step, …*). Cancel is the safe default. To confirm, the agent repeats the action with `accept_dialog`, which the policy rates at least medium and classifies by the dialog's text, so *Delete all invoices?* asks like a delete button. Unarmed, the original functions run: the page's own dialogs work as usual for the user. A `beforeunload` prompt (*Leave site?*) is drawn by the browser, not by page script, so it still blocks; the page tool then times out with a hint to close it. Leaving a page with unsaved changes is for the user to decide anyway.
 
 ## Effect verification
 

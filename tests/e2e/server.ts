@@ -221,9 +221,13 @@ function brain(messages: OAMessage[]): Reply {
     if (step === 1) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Remove report') } }] };
     if (step === 2) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Remove report'), accept_dialog: true } }] };
     if (step === 3) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Save draft') } }] };
-    if (step === 4) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Rename'), accept_dialog: true, dialog_text: 'Q4' } }] };
-    if (step === 5) return { calls: [{ name: 'read_text', arguments: {} }] };
-    return { text: `Done. ${status()}` };
+    // A dialog that opens 1.5 s after the click, between the agent's steps.
+    if (step === 4) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Remind me later') } }] };
+    if (step === 5) return { calls: [{ name: 'wait_for', arguments: { seconds: 3 } }] };
+    if (step === 6) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Rename'), accept_dialog: true, dialog_text: 'Q4' } }] };
+    if (step === 7) return { calls: [{ name: 'read_text', arguments: {} }] };
+    const later = toolMsgs.map(text).some((t) => /^Since IAW's last step, the page showed an alert: “Your session expires soon\.”/m.test(t));
+    return { text: `Done. ${status()}. Later dialog reported: ${later ? 'yes' : 'no'}` };
   }
 
   if (firstUser.includes('upload my cv')) {

@@ -39,4 +39,6 @@ export type RuntimeRequest =
   | { type: 'iaw.trustedInput'; action: TrustedAction };
 
 /** Background → content script. */
-export type ContentRequest = PageToolRequest | RepostFrameTokensRequest | FramePointRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean };
+export type ContentRequest = PageToolRequest | RepostFrameTokensRequest | FramePointRequest | { type: 'iaw.invoke'; source: 'command' | 'action' } | { type: 'iaw.ping' } | { type: 'iaw.agentState'; active: boolean }
+  /** The task stopped: native dialogs open normally again (sent to every frame). */
+  | { type: 'iaw.dialogsOff' };

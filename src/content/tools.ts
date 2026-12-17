@@ -5,7 +5,7 @@ import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pres
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
 import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
-import { armDialogs, describeDialogs, disarmDialogs, lastDialogText } from './dom/dialogs';
+import { armDialogs, describeDialogs, disarmDialogs, keepDialogsAnswered, lastDialogText, takeDialogs } from './dom/dialogs';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
 import { pageHeader, snapshot } from './dom/snapshot';
@@ -287,12 +287,19 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
   }
 }
 
+const INTERNAL_TOOLS = new Set(['has_text', 'page_state']);
+
 export async function handleToolRequest(env: PageToolEnv, name: string, args: Record<string, unknown>, preflight: boolean, files?: FileAttachment[]): Promise<PageToolResponse> {
   if (files) env.files = files;
   try {
     if (preflight) return { ok: true, preflight: await preflightTool(env, name, args) };
     useTrustedInput(env.trustedInput ?? null);
+    // Dialogs the page showed since IAW's last step in this frame (they were answered, not shown).
+    // Internal tools (has_text, page_state) leave them for the next tool the agent sees.
+    const earlier = INTERNAL_TOOLS.has(name) ? '' : describeDialogs(takeDialogs());
+    keepDialogsAnswered();
     const result = await runPageTool(env, name, args);
+    if (earlier) result.output = `Since IAW's last step, ${earlier.charAt(0).toLowerCase()}${earlier.slice(1)}\n${result.output}`;
     const note = trustedInputNote();
     if (note) result.output += `\n(${note})`;
     return { ok: true, result };

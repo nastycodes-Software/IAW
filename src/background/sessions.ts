@@ -445,7 +445,11 @@ export class SessionManager {
   private onStatus(live: LiveSession) {
     const active = isActive(live.state.status);
     const tabs = live.tools?.tabIds ?? (live.state.tabId !== null ? [live.state.tabId] : []);
-    for (const id of tabs) void this.notifyTab(id, { type: 'iaw.agentState', active });
+    for (const id of tabs) {
+      void this.notifyTab(id, { type: 'iaw.agentState', active });
+      // Every frame: the dialog guard may be armed in subframes too.
+      if (!active) void chrome.tabs.sendMessage(id, { type: 'iaw.dialogsOff' } satisfies ContentRequest).catch(() => undefined);
+    }
     if (!active && live.state.tabId !== null) this.overlayWanted.delete(live.state.tabId);
     this.updateKeepAlive();
   }

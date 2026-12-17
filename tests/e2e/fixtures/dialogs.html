@@ -7,6 +7,8 @@
   <button id="del" onclick="document.getElementById('status').textContent = confirm('Delete the report “Q3”?') ? 'Status: deleted' : 'Status: kept'">Remove report</button>
   <button onclick="alert('Saved a draft.'); document.getElementById('status').textContent = 'Status: alerted'">Save draft</button>
   <button onclick="const n = prompt('New name?', 'Q3'); document.getElementById('status').textContent = n === null ? 'Status: rename cancelled' : `Status: renamed to ${n}`">Rename</button>
+  <button onclick="setTimeout(() => { alert('Your session expires soon.'); document.getElementById('later').textContent = 'Reminder: shown'; }, 1500)">Remind me later</button>
+  <p id="later">Reminder: pending</p>
   <p id="status">Status: untouched</p>
 </body>
 </html>
