@@ -26,6 +26,6 @@ Many forms need a file: a CV, an invoice, a photo. The agent could not fill them
 
 ## Consequences
 
-- Upload forms that use file inputs or standard drop zones work. Uploaders that read files only through `showOpenFilePicker()` or a paste handler do not.
+- Upload forms that use file inputs or standard drop zones work. *Update 2026-12-17:* so do file inputs a page creates on click, `showOpenFilePicker()` and paste handlers. A page-world shim (`background/filePicker.ts`) hands the attached files to the picker the page opens during the upload's click, for a few seconds only; without that offer the page's picker works as usual.
 - A page can receive only the files the user attached to that task, and only after approval (by default).
 - Long-idle tasks may lose their attachments; the user attaches them again.

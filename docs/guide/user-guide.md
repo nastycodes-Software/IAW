@@ -43,7 +43,7 @@ The side panel shows the task for the current tab:
 
 ### Uploading files
 
-IAW can upload files to a page, for example a CV to an application form, but only files you attach yourself. Click the paperclip next to the input field in the workspace or the command bar, or drop files on the input field in the workspace. The files appear as chips; remove one with ×. When you send the message, IAW tells the AI their names, types and sizes, never their contents. The AI can then put them into a file field or drop them on an upload area of the page.
+IAW can upload files to a page, for example a CV to an application form, but only files you attach yourself. Click the paperclip next to the input field in the workspace or the command bar, or drop files on the input field in the workspace. The files appear as chips; remove one with ×. When you send the message, IAW tells the AI their names, types and sizes, never their contents. The AI can then put them into a file field, drop them on an upload area, paste them into a text field, or click an upload button: if the page then asks for a file, it gets yours and no file dialog opens. While files are still being read in, sending waits.
 
 - Every upload asks for approval (category *Sending messages*), unless you turned that category off, work autonomously, or chose *Always allow* for the site.
 - IAW never opens a file dialog itself, and it cannot read files from your computer that you did not attach.

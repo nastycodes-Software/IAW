@@ -68,7 +68,7 @@ Each frame has its own content script and `RefRegistry`. Refs in subframes carry
 - **Delegation.** `read_text` on an iframe, `scroll` with a direction on an iframe, and `press_key` while focus is inside a frame run in that frame.
 - **`read_text`** without a ref returns the top document's main content followed by the text of each iframe (up to 6,000 characters), labelled `[Text of the iframe "…"]`. If the main content is paged, the result only says how many iframes there are.
 - **`wait_for`** with a text checks the top document and every iframe, and says where the text appeared.
-- **Effects around a frame.** An action is observed in its own frame. The background also compares every other frame before and after (the top document and up to 8 visible iframes: URL, title, dialogs, status messages, amount of text). It reports what changed around the iframe (or that nothing did), changes in other iframes, and iframes that appeared or went away.
+- **Effects around a frame.** An action is observed in its own frame. The background also compares every other frame before and after (the top document and up to 10 visible iframes: URL, title, dialogs, status messages, amount of text). It reports what changed around the iframe (or that nothing did), changes in other iframes, and iframes that appeared or went away.
 - **Limits.** Frames smaller than 24×16 px are skipped on purpose. Changes in *sibling* iframes are not observed.
 
 ## Actions

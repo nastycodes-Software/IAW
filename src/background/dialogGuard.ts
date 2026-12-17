@@ -14,11 +14,13 @@ export function installDialogGuard(): void {
   const w = window as unknown as Record<string, unknown>;
   if (w[KEY]) return;
   Object.defineProperty(window, KEY, { value: true, enumerable: false });
+  // Above the content script's two-minute renewal (dom/dialogs.ts), so a slow model step does not let a dialog through.
+  const MAX_ARM_MS = 180_000;
   const state = { armedUntil: 0, accept: false, text: null as string | null };
   window.addEventListener('iaw-dialog-control', (e) => {
     try {
       const d = JSON.parse(String((e as CustomEvent).detail)) as { ms: number; accept?: boolean; text?: string | null };
-      state.armedUntil = Date.now() + Math.min(60_000, Math.max(0, d.ms));
+      state.armedUntil = Date.now() + Math.min(MAX_ARM_MS, Math.max(0, d.ms));
       if (d.accept !== undefined) state.accept = d.accept;
       if (d.text !== undefined) state.text = d.text;
     } catch {

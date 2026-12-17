@@ -29,13 +29,13 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | Framework-controlled inputs, selects, custom checkboxes, Enter-to-submit | ✅ | `dom-tools.spec.ts` |
 | Stable refs across re-renders, explicit stale-ref errors | ✅ | `dom-tools.spec.ts`, `agent.spec.ts` |
 | Occlusion detection, form-validation feedback | ✅ | `dom-tools.spec.ts` |
-| Native `alert` / `confirm` / `prompt` answered while IAW acts (Cancel by default, `accept_dialog` with approval) | ✅ | `dialogs.spec.ts`, `dialogs.test.ts` |
+| Native `alert` / `confirm` / `prompt` answered for as long as a task runs, also between steps (Cancel by default, `accept_dialog` with approval) | ✅ | `dialogs.spec.ts`, `dialogs.test.ts` |
 | Iframes: nested outlines, frame refs, cross-frame `find`, delegation, same- and cross-origin | ✅ | `agent.spec.ts`, `dom-tools.spec.ts`, `frames.test.ts` |
-| Iframes: `read_text` and `wait_for` cover all frames; actions in a frame report changes around it | ✅ | `agent.spec.ts` |
+| Iframes: `read_text` and `wait_for` cover all frames; every action reports changes in the top page and in other iframes | ✅ | `agent.spec.ts` |
 | Screenshots for vision models | 🟡 | Implemented; not exercised with a live vision model |
 | Screenshots of a task's background tabs (with trusted input), with a clear reason without it | ✅ | `trusted-input.spec.ts` (headless Brave; a headed browser may throttle background tabs, hence an 8 s timeout) |
-| Opt-in trusted input via `chrome.debugger` (click, hover, key-by-key typing, keys, native selects, cross-origin iframes) and fallback | ✅ | `trusted-input.spec.ts`, `trustedInput.test.ts` |
-| File uploads from files the user attached (file inputs, hidden inputs behind buttons, drop zones), with approval | ✅ | `upload.spec.ts`, `uploads.test.ts` |
+| Opt-in trusted input via `chrome.debugger` (click, hover, key-by-key typing with Shift+Enter line breaks, keys, native selects, cross-origin iframes) and fallback | ✅ | `trusted-input.spec.ts`, `trustedInput.test.ts` |
+| File uploads from files the user attached (file inputs, hidden inputs behind buttons, inputs created on click, `showOpenFilePicker()`, paste, drop zones), with approval | ✅ | `upload.spec.ts`, `uploads.test.ts` (`showOpenFilePicker()` not in Brave, so not covered there) |
 
 ### Safety
 
@@ -63,7 +63,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 
 ## Known limitations
 
-- **Iframes.** After an action, IAW compares the other frames at a coarse level (status messages, dialogs, amount of text); for details the agent reads the frame. At most 8 iframes per page are observed, and frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
+- **Iframes.** After an action, IAW compares the other frames at a coarse level (status messages, dialogs, amount of text); for details the agent reads the frame. At most 10 iframes per page are observed, and frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this: it types key by key and changes native selects with arrow keys. Exceptions: of texts over 2000 characters only the last 40 are typed (the rest is inserted at once), and selects on macOS stay synthetic, because there arrow keys open the native menu.
 - **Native dialogs.** `alert`, `confirm` and `prompt` are answered while a task runs. *Leave site?* prompts (`beforeunload`) come from the browser and still wait for the user.
 - **Scope.** One active task per tab, and a task works in at most 8 tabs of one window (by design, to keep tasks reviewable). Background tabs can be captured as screenshots only with trusted input on.
