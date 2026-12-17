@@ -46,6 +46,19 @@ export function keyEvents(a: Extract<TrustedAction, { kind: 'key' }>): CdpParams
   ];
 }
 
+/** Input.dispatchKeyEvent calls that type one character, like a key press on a keyboard. */
+export function charEvents(ch: string): CdpParams[] {
+  const letter = /^[a-z]$/i.test(ch);
+  const digit = /^\d$/.test(ch);
+  const code = letter ? `Key${ch.toUpperCase()}` : digit ? `Digit${ch}` : ch === ' ' ? 'Space' : '';
+  const keyCode = letter || digit ? ch.toUpperCase().charCodeAt(0) : ch === ' ' ? 32 : 0;
+  const base = { key: ch, code, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers: letter && ch !== ch.toLowerCase() ? 8 : 0 };
+  return [
+    { type: 'keyDown', ...base, text: ch, unmodifiedText: ch },
+    { type: 'keyUp', ...base },
+  ];
+}
+
 /** Input.dispatchMouseEvent calls for a left click or a hover at a top-frame point. */
 export function mouseEvents(kind: 'click' | 'hover', x: number, y: number): CdpParams[] {
   const p = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
@@ -62,6 +75,8 @@ export function cdpCalls(action: TrustedAction): { method: string; params: CdpPa
       return mouseEvents(action.kind, action.x, action.y).map((params) => ({ method: 'Input.dispatchMouseEvent', params }));
     case 'insertText':
       return [{ method: 'Input.insertText', params: { text: action.text } }];
+    case 'typeChars':
+      return [...action.text].flatMap(charEvents).map((params) => ({ method: 'Input.dispatchKeyEvent', params }));
     case 'key':
       return keyEvents(action).map((params) => ({ method: 'Input.dispatchKeyEvent', params }));
   }

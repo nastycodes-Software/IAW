@@ -88,9 +88,9 @@ Synthetic events have `isTrusted = false`, and a few sites reject them. With **t
 | --- | --- |
 | `click`, `set_checked` | Mouse move, press and release at the element's centre |
 | `hover` | Mouse move |
-| `type_text` | The field's content is selected (or the caret set to its end with `append`), then `Input.insertText`. An empty text sends Delete. |
+| `type_text` | The field's content is selected (or the caret set to its end with `append`). Then each character is a key press (`keyDown` with its text, `keyUp`), so `keydown`, `keypress`, `input` and `keyup` fire as for a person typing. Texts over 200 characters or with line breaks use `Input.insertText` instead (a line break would be Enter). An empty text sends Delete. |
 | `press_key` | `Input.dispatchKeyEvent`; the browser performs the default action itself |
-| `select_option` | Stays synthetic |
+| `select_option` | The select is focused and changed with real ArrowDown / ArrowUp presses until the option is chosen; the browser skips disabled options and fires a trusted `change` per step. On macOS (where arrows open the popup) and for multi-selects, it stays synthetic. |
 
 In a subframe, the content script sends its own viewport coordinates. The background maps them to the top frame by asking each enclosing document where its iframe shows that point (`iaw.framePoint`). That document also checks that the point is visible there and not covered. A point covered by IAW's own UI is never clicked for real. If trusted input is unavailable, the action uses synthetic events and the result says why.
 

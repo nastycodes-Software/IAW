@@ -227,9 +227,14 @@ function selectForTyping(el: HTMLElement, append: boolean) {
   sel.addRange(range);
 }
 
+/** Texts up to this length are typed key by key with trusted input; longer ones are inserted at once. */
+const KEY_BY_KEY_MAX = 200;
+
 /** Types through trusted input. False if trusted input became unavailable (nothing was changed then). */
 async function typeTrusted(el: HTMLElement, text: string, append: boolean): Promise<boolean> {
   selectForTyping(el, append);
+  // Key by key, so sites that listen to keystrokes see them. Line breaks would be Enter (and could submit), so such text is inserted.
+  if (text && text.length <= KEY_BY_KEY_MAX && !/[\r\n]/.test(text)) return viaTrusted({ kind: 'typeChars', text });
   if (text) return viaTrusted({ kind: 'insertText', text });
   if (append) return true;
   return viaTrusted({ kind: 'key', ...keyInfo('Delete'), mods: NO_MODS });
@@ -363,7 +368,21 @@ export async function pressKey(spec: string, target?: Element): Promise<Element>
   return el;
 }
 
-export function selectOption(el: Element, option: string): string {
+/** Chooses an option of a native select with real arrow keys, as a keyboard user would. False when that did not work. */
+async function selectTrusted(el: HTMLSelectElement, index: number): Promise<boolean> {
+  // On macOS the arrow keys open the native popup instead of changing the value.
+  if (/Mac/i.test(navigator.platform) || el.multiple) return false;
+  el.focus({ preventScroll: true });
+  for (let steps = 0; el.selectedIndex !== index && steps <= el.options.length; steps++) {
+    const before = el.selectedIndex;
+    const key = before < index ? 'ArrowDown' : 'ArrowUp';
+    if (!(await viaTrusted({ kind: 'key', ...keyInfo(key), mods: NO_MODS }))) return false;
+    if (el.selectedIndex === before) break;
+  }
+  return el.selectedIndex === index;
+}
+
+export async function selectOption(el: Element, option: string): Promise<string> {
   prepare(el);
   if (!(el instanceof HTMLSelectElement)) {
     throw new ActionError(`${describeElement(el)} is not a native <select>. Click it to open the list, then click the option.`);
@@ -377,6 +396,7 @@ export function selectOption(el: Element, option: string): string {
     opts.find((o) => o.label.toLowerCase().includes(want) || o.text.toLowerCase().includes(want));
   if (!match) throw new ActionError(`No option matching "${option}". Options: ${opts.slice(0, 25).map((o) => o.label || o.text).join(' | ')}`);
   if (match.disabled) throw new ActionError(`Option "${match.label}" is disabled.`);
+  if (canUseTrusted() && (await selectTrusted(el, match.index))) return match.label || match.text;
   el.focus({ preventScroll: true });
   el.value = match.value;
   match.selected = true;

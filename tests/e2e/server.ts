@@ -123,6 +123,19 @@ function brain(messages: OAMessage[]): Reply {
     return { text: /Field value is now ""/.test(lastText) ? 'Cleared.' : `Not cleared: ${lastText.slice(0, 200)}` };
   }
 
+  if (firstUser.includes('pick a plan')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'select_option', arguments: { ref: refOf(lastText, 'combobox', 'Plan'), option: 'Team' } },
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Access code'), text: 'Ab 9' } },
+        ],
+      };
+    }
+    return { text: 'Plan picked.' };
+  }
+
   if (firstUser.includes('strict site')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) {

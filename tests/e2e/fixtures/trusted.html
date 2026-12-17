@@ -7,6 +7,8 @@
     <p>This page ignores simulated input, like some real sites do.</p>
     <button type="button" id="go">Trusted only</button>
     <p><label for="code">Access code</label> <input id="code" value="old"></p>
+    <p><label for="plan">Plan</label>
+      <select id="plan"><option>Basic</option><option disabled>Legacy</option><option>Pro</option><option>Team</option></select></p>
     <p id="status" role="status">Nothing yet</p>
     <!-- Cross-origin (127.0.0.1 → localhost), offset by margin, border and padding. -->
     <iframe id="frame" title="Strict frame"></iframe>
@@ -25,6 +27,9 @@
       if (e.isTrusted) accepted = code.value;
       else code.value = accepted;
     });
+    window.__keys = [];
+    code.addEventListener('keydown', (e) => { if (e.isTrusted && e.key.length === 1) window.__keys.push(e.key); });
+    document.getElementById('plan').addEventListener('change', (e) => log(e.isTrusted ? `Trusted select ${e.target.value}` : `Synthetic select ${e.target.value}`));
     code.addEventListener('keydown', (e) => { if (e.key === 'Enter') log(e.isTrusted ? `Trusted Enter with ${accepted}` : `Synthetic Enter with ${accepted}`); });
     document.getElementById('frame').src = location.href.replace('127.0.0.1', 'localhost').replace('trusted.html', 'trusted-frame.html');
     addEventListener('message', (e) => { if (e.data && e.data.frame) log(e.data.frame); });

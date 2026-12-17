@@ -1,10 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cdpCalls, describeAttachError, keyEvents, keyText, modifierBits, TrustedInput } from '../../src/background/trustedInput';
+import { cdpCalls, charEvents, describeAttachError, keyEvents, keyText, modifierBits, TrustedInput } from '../../src/background/trustedInput';
 import { normalizeSettings } from '../../src/shared/settings';
 
 const NO = { ctrl: false, alt: false, shift: false, meta: false };
 
 describe('trusted input: CDP mapping', () => {
+  it('types text key by key: keyDown with the character and keyUp, Shift for capitals', () => {
+    expect(charEvents('A')).toEqual([
+      { type: 'keyDown', key: 'A', code: 'KeyA', windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65, modifiers: 8, text: 'A', unmodifiedText: 'A' },
+      { type: 'keyUp', key: 'A', code: 'KeyA', windowsVirtualKeyCode: 65, nativeVirtualKeyCode: 65, modifiers: 8 },
+    ]);
+    expect(charEvents('ß')[0]).toMatchObject({ type: 'keyDown', key: 'ß', code: '', text: 'ß', modifiers: 0 });
+    const calls = cdpCalls({ kind: 'typeChars', text: 'a1 😀' });
+    expect(calls).toHaveLength(8);
+    expect(calls.every((c) => c.method === 'Input.dispatchKeyEvent')).toBe(true);
+    expect(calls.filter((c) => c.params.type === 'keyDown').map((c) => c.params.text)).toEqual(['a', '1', ' ', '😀']);
+  });
+
   it('encodes modifiers as CDP bits', () => {
     expect(modifierBits(NO)).toBe(0);
     expect(modifierBits({ alt: true, ctrl: true, meta: true, shift: true })).toBe(15);

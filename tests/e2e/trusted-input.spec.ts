@@ -38,6 +38,21 @@ test.describe('trusted input with the debugger permission', () => {
     expect(JSON.stringify(server.requests.at(-1)!.messages)).not.toContain('synthetic events were used');
   });
 
+  test('typing sends a real key press per character, and native selects change with real arrow keys', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { trustedInput: true } });
+    const page = await context.newPage();
+    await openStrictSite(page, server.url);
+    const ws = await runTask(page, extensionId, await tabIdOf(sw, page), 'Pick a plan on the strict site');
+    await expect(ws.getByText('Plan picked.')).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('#plan')).toHaveValue('Team');
+    await expect(page.locator('#code')).toHaveValue('Ab 9');
+    const log = await page.evaluate(() => (window as unknown as { __log: string[] }).__log);
+    // Arrow keys skip the disabled option; each step fires a trusted change.
+    expect(log).toEqual(['Trusted select Pro', 'Trusted select Team']);
+    expect(await page.evaluate(() => (window as unknown as { __keys: string[] }).__keys)).toEqual(['A', 'b', ' ', '9']);
+    expect(JSON.stringify(server.requests.at(-1)!.messages)).not.toContain('synthetic events were used');
+  });
+
   test('typing an empty text clears a field with a real key press', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server, { agent: { trustedInput: true } });
     const page = await context.newPage();

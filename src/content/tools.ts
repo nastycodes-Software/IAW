@@ -222,7 +222,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const option = str(args.option);
       if (!option) throw new ToolInputError('Missing "option".');
       let chosen = '';
-      const { text } = await act(env, el, t('Select “{option}”', { option }), () => void (chosen = selectOption(el, option)), false);
+      const { text } = await act(env, el, t('Select “{option}”', { option }), async () => void (chosen = await selectOption(el, option)), false);
       return { ok: true, output: `${note}Selected “${chosen}” in ${describeElement(el)}.\n${text}`, summary: t('Selected “{option}”', { option: chosen }) };
     }
     case 'upload_file': {

@@ -128,6 +128,8 @@ export type TrustedAction =
   | { kind: 'click'; x: number; y: number }
   | { kind: 'hover'; x: number; y: number }
   | { kind: 'insertText'; text: string }
+  /** Types text key by key (keydown, keypress, input, keyup for each character). */
+  | { kind: 'typeChars'; text: string }
   | { kind: 'key'; key: string; code: string; keyCode: number; mods: KeyModifiers };
 
 export type PageToolResponse =
