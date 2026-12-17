@@ -164,7 +164,18 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     expect(scoped).toMatch(/\[f\d+\.e\d+\] button "Save card"/);
     expect(scoped).not.toContain('Promo code');
     expect(found).toMatch(/\[f\d+\.e\d+\] button "Apply" \(in iframe "Promo"\)/);
-    expect(apply).toContain('This ran inside an iframe');
+    expect(apply).toContain('Outside the iframe, the page changed:\nStatus message: “Total: 90 € with promo SPRING”');
+  });
+
+  test('iframes: read_text and wait_for include iframes, and actions in a frame report changes around it', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { autonomy: 'autonomous' } });
+    const page = await context.newPage();
+    await page.goto(`${server.url}/frames.html`);
+    await page.frameLocator('#card').getByText('Save card').waitFor();
+    const ws = await openWorkspace(page, extensionId, await tabIdOf(sw, page));
+    await ws.getByLabel('Instruction').fill('Please check the frames');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Outside: yes. Frame text: yes. Waited: yes.')).toBeVisible({ timeout: 25_000 });
   });
 
   test('"Always allow on" remembers an approval per site, shows it with the audit log, and can be revoked', async ({ context, sw, server, extensionId }) => {

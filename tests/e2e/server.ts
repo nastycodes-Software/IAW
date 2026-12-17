@@ -180,6 +180,18 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Collected: ${typed}; current page ${current}; tabs:\n${lastText.trim()}` };
   }
 
+  if (firstUser.includes('check the frames')) {
+    const first = text(toolMsgs[0]);
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) return { calls: [{ name: 'type_text', arguments: { ref: refOf(first, 'textbox', 'Promo code'), text: 'FALL' } }, { name: 'click', arguments: { ref: refOf(first, 'button', 'Apply') } }] };
+    if (step === 2) return { calls: [{ name: 'read_text', arguments: {} }, { name: 'wait_for', arguments: { text: 'Code FALL applied', seconds: 3 } }] };
+    const all = toolMsgs.map(text).join('\n');
+    const yes = (re: RegExp) => (re.test(all) ? 'yes' : 'no');
+    return {
+      text: `Outside: ${yes(/Outside the iframe, the page changed:\nStatus message: “Total: 90 € with promo FALL”/)}. Frame text: ${yes(/\[Text of the iframe “Card[^”]*”\]\nCard holder/)}. Waited: ${yes(/“Code FALL applied” appeared \(in the iframe “Promo”\)/)}.`,
+    };
+  }
+
   if (firstUser.includes('handle the dialogs')) {
     const first = text(toolMsgs[0]);
     const status = () => /Status: [^\n<]*/.exec(lastText)?.[0] ?? '?';

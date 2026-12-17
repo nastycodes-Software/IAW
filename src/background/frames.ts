@@ -1,3 +1,4 @@
+import type { PageState } from '../shared/tools';
 import type { FrameSlot } from '../shared/tools';
 
 /**
@@ -77,4 +78,16 @@ export function originOf(url: string | undefined): string {
   } catch {
     return 'unknown origin';
   }
+}
+
+/** What changed in the surrounding page, or an empty list. */
+export function comparePageStates(before: PageState, after: PageState): string[] {
+  const lines: string[] = [];
+  if (after.url !== before.url) lines.push(`Navigated: ${before.url} → ${after.url}`);
+  if (after.title !== before.title) lines.push(`Title is now: ${after.title}`);
+  for (const d of after.dialogs) if (!before.dialogs.includes(d)) lines.push(`New dialog appeared – ${d}`);
+  for (const s of after.status) if (!before.status.includes(s)) lines.push(`Status message: “${s}”`);
+  const delta = after.textLength - before.textLength;
+  if (Math.abs(delta) >= 20) lines.push(`Text ${delta > 0 ? 'added' : 'removed'}: about ${Math.abs(delta)} characters.`);
+  return lines;
 }

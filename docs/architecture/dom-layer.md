@@ -66,7 +66,10 @@ Each frame has its own content script and `RefRegistry`. Refs in subframes carry
 - **`get_page`** splices each child outline below its iframe line: up to 10 frames, 3 levels and 16,000 extra characters. `get_page` with an iframe's ref as `scope` shows that frame alone.
 - **`find`** searches the top document, then each frame, and labels frame matches `(in iframe "…")`.
 - **Delegation.** `read_text` on an iframe, `scroll` with a direction on an iframe, and `press_key` while focus is inside a frame run in that frame.
-- **Limits.** An action's effects are observed only in its own frame; the result reminds the agent. `wait_for` and `read_text` without a ref read the top document.
+- **`read_text`** without a ref returns the top document's main content followed by the text of each iframe (up to 6,000 characters), labelled `[Text of the iframe "…"]`. If the main content is paged, the result only says how many iframes there are.
+- **`wait_for`** with a text checks the top document and every iframe, and says where the text appeared.
+- **Effects around a frame.** An action in a subframe is observed in that frame. The background also compares the top document before and after (URL, title, dialogs, status messages, amount of text) and reports what changed around the iframe, or that nothing did.
+- **Limits.** Frames smaller than 24×16 px are skipped on purpose. Changes in *sibling* iframes are not observed.
 
 ## Actions
 

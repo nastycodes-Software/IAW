@@ -1,3 +1,4 @@
+import type { PageState } from '../../shared/tools';
 import { collapse, describeElement, formatState, getState, isOwnUi, isRendered } from './semantics';
 
 /**
@@ -97,6 +98,16 @@ export async function withEffects(target: Element | null, action: () => Promise<
     announcements: announcements.slice(0, 5),
     targetState: target && target.isConnected ? formatState(getState(target, opts.redactValues)) : undefined,
     targetGone,
+  };
+}
+
+export function pageState(): PageState {
+  return {
+    url: location.href,
+    title: document.title,
+    textLength: document.body?.innerText.length ?? 0,
+    dialogs: [...visibleDialogs()].map((d) => `${describeElement(d)}: ${collapse((d as HTMLElement).innerText, 300)}`),
+    status: [...liveText().values()],
   };
 }
 

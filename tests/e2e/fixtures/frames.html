@@ -15,10 +15,14 @@
     <iframe id="card" title="Card"></iframe>
     <!-- Too small to matter: must not be listed or injected. -->
     <iframe title="Pixel" style="width:1px;height:1px;border:0" srcdoc="<p>tracking</p>"></iframe>
+    <p id="total" role="status">Total: 100 €</p>
   </main>
   <script>
     document.getElementById('card').src = location.href.replace('127.0.0.1', 'localhost').replace('frames.html', 'card.html');
     window.__events = [];
-    addEventListener('message', (e) => window.__events.push(e.data));
+    addEventListener('message', (e) => {
+      window.__events.push(e.data);
+      if (e.data && 'promo' in e.data) document.getElementById('total').textContent = `Total: 90 € with promo ${e.data.promo}`;
+    });
   </script>
 </body></html>

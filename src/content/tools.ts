@@ -4,7 +4,7 @@ import type { FileAttachment, TrustedAction } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
-import { describeEffects, withEffects, type Effects } from './dom/observe';
+import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
 import { armDialogs, describeDialogs, disarmDialogs, lastDialogText } from './dom/dialogs';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
@@ -275,6 +275,13 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
         await new Promise((r) => setTimeout(r, 200));
       }
     }
+    // Internal tools of the background (not offered to the model).
+    case 'has_text': {
+      const needle = (str(args.text) ?? '').toLowerCase();
+      return { ok: true, output: needle && document.body.innerText.toLowerCase().includes(needle) ? 'yes' : 'no', summary: '' };
+    }
+    case 'page_state':
+      return { ok: true, output: JSON.stringify(pageState()), summary: '' };
     default:
       throw new ToolInputError(`Tool "${name}" is not available in the page.`);
   }

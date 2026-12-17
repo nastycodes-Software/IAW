@@ -104,6 +104,15 @@ export interface FramePointRequest {
 
 export type FramePointResponse = { found: false } | { found: true; x: number; y: number } | { found: true; error: string };
 
+/** A coarse picture of a document, compared before and after an action in one of its iframes. */
+export interface PageState {
+  url: string;
+  title: string;
+  textLength: number;
+  dialogs: string[];
+  status: string[];
+}
+
 export interface KeyModifiers {
   ctrl: boolean;
   alt: boolean;

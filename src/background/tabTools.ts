@@ -2,10 +2,10 @@ import { t, tn } from '../shared/i18n';
 import type { ToolHost } from '../agent/runtime';
 import { ACTION_TOOLS } from '../agent/toolDefs';
 import type { ContentRequest } from '../shared/messages';
-import type { FileAttachment, FramePointResponse, FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
+import type { FileAttachment, FramePointResponse, FrameSlot, PageState, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import { createLogger } from '../shared/logger';
 import { loadSettings } from '../platform/settingsStore';
-import { labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, targetFrame, targetTab } from './frames';
+import { comparePageStates, labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, targetFrame, targetTab } from './frames';
 import { TrustedInput } from './trustedInput';
 import { installDialogGuard } from './dialogGuard';
 
@@ -18,6 +18,8 @@ const MAX_FRAMES = 10;
 /** Characters of child-frame outlines added to one get_page. */
 const FRAME_BUDGET = 16_000;
 const MAX_FIND_MATCHES = 25;
+/** Characters of iframe text added to a read_text of the whole page. */
+const FRAME_TEXT_BUDGET = 6_000;
 /** Page tools that may ask for trusted input while they run. */
 const INPUT_TOOLS = new Set(['click', 'hover', 'type_text', 'press_key', 'set_checked', 'select_option']);
 /** Page tools whose action may open a native dialog: the dialog guard is installed in their frame first. */
@@ -411,6 +413,87 @@ export class TabToolHost implements ToolHost {
     return found as FileAttachment[];
   }
 
+  /** Whether a text is on the page, in the top frame or any iframe; returns where, or null. */
+  private async textLocation(tab: TaskTab, text: string, frames: ChildFrame[]): Promise<string | null> {
+    const has = async (frameId: number) => {
+      const { res } = await this.callPage(tab, 'has_text', { text }, frameId, { timeoutMs: FRAME_TIMEOUT_MS });
+      return 'result' in res && res.result.output === 'yes';
+    };
+    if (await has(0)) return '';
+    for (const frame of frames) {
+      if (await has(frame.frameId).catch(() => false)) return ` (in the iframe “${frame.title}”)`;
+    }
+    return null;
+  }
+
+  /** wait_for with a text: polls the top frame and every iframe. */
+  private async waitForText(tab: TaskTab, args: Record<string, unknown>): Promise<ToolResult> {
+    const text = String(args.text);
+    const gone = args.gone === true;
+    const seconds = Math.min(10, Math.max(0.1, typeof args.seconds === 'number' && Number.isFinite(args.seconds) ? args.seconds : 10));
+    const deadline = Date.now() + seconds * 1000;
+    let frames = (await prepareFrames(tab.id)).slice(0, MAX_FRAMES);
+    let framesAt = Date.now();
+    for (;;) {
+      const where = await this.textLocation(tab, text, frames);
+      if ((where === null) === gone) {
+        return { ok: true, output: gone ? `“${text}” is gone.` : `“${text}” appeared${where}.`, summary: gone ? t('Text gone') : t('Text appeared') };
+      }
+      if (Date.now() > deadline) {
+        return { ok: false, output: `Timed out after ${seconds}s: “${text}” ${gone ? `is still present${where}` : 'did not appear'}.`, summary: t('Timed out') };
+      }
+      await sleep(250);
+      if (Date.now() - framesAt > 2000) {
+        frames = (await prepareFrames(tab.id)).slice(0, MAX_FRAMES);
+        framesAt = Date.now();
+      }
+    }
+  }
+
+  /** read_text of the whole page: the main content, followed by the text of its iframes. */
+  private async readPageText(tab: TaskTab, args: Record<string, unknown>): Promise<ToolResult> {
+    const { res } = await this.callPage(tab, 'read_text', args, 0);
+    if (!('result' in res)) throw new Error('Unexpected response from page.');
+    const result = res.result;
+    if (typeof args.offset === 'number' && args.offset > 0) return result;
+    const frames = (await prepareFrames(tab.id)).slice(0, MAX_FRAMES);
+    if (!frames.length) return result;
+    if (/\[… \d+ more characters/.test(result.output)) {
+      result.output += `\n[This page also has ${frames.length} iframe${frames.length === 1 ? '' : 's'}. To read one, call read_text with its ref from get_page.]`;
+      return result;
+    }
+    let left = FRAME_TEXT_BUDGET;
+    const parts: string[] = [];
+    for (const frame of frames) {
+      if (left < 300) {
+        parts.push(`[More iframes not shown here. To read one, call read_text with its ref from get_page.]`);
+        break;
+      }
+      try {
+        const sub = await this.callPage(tab, 'read_text', {}, frame.frameId, { timeoutMs: FRAME_TIMEOUT_MS });
+        const body = 'result' in sub.res ? sub.res.result.output.trim() : '';
+        if (!body || body === '(no text)') continue;
+        const shown = body.length > left ? `${body.slice(0, left)}…` : body;
+        left -= shown.length;
+        parts.push(`[Text of the iframe “${frame.title}”]\n${shown}`);
+      } catch (err) {
+        log.debug('read_text in frame failed', { frameId: frame.frameId, err });
+      }
+    }
+    if (parts.length) result.output += `\n\n${parts.join('\n\n')}`;
+    return result;
+  }
+
+  /** The top document's coarse state, or null when it cannot be read. */
+  private async topState(tab: TaskTab): Promise<PageState | null> {
+    try {
+      const { res } = await this.callPage(tab, 'page_state', {}, 0, { timeoutMs: FRAME_TIMEOUT_MS });
+      return 'result' in res ? (JSON.parse(res.result.output) as PageState) : null;
+    } catch {
+      return null;
+    }
+  }
+
   // ---------- tabs ----------
 
   private async openTab(url: string): Promise<ToolResult> {
@@ -557,13 +640,22 @@ export class TabToolHost implements ToolHost {
     try {
       if (name === 'get_page') return await this.getPage(tab, args);
       if (name === 'find') return await this.find(tab, args);
+      if (name === 'wait_for' && typeof args.text === 'string' && args.text) return await this.waitForText(tab, args);
+      if (name === 'read_text' && !args.ref) return await this.readPageText(tab, args);
+      // An action inside an iframe: compare the surrounding page before and after.
+      const topBefore = startFrame !== 0 && ACTION_TOOLS.has(name) ? await this.topState(tab) : null;
       const files = name === 'upload_file' ? this.attachedFiles(args.files) : undefined;
       const call = () => this.callPage(tab, name, args, startFrame, { files });
       const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(tab.id, call) : await call();
       if (!('result' in res)) throw new Error('Unexpected response from page.');
       const result = res.result;
       if (frameId !== 0 && ACTION_TOOLS.has(name)) {
-        result.output += '\n(This ran inside an iframe: only changes within that frame were observed. Call get_page if the surrounding page should have changed.)';
+        await sleep(150);
+        const topAfter = topBefore ? await this.topState(tab) : null;
+        const changes = topBefore && topAfter ? comparePageStates(topBefore, topAfter) : null;
+        if (changes === null) result.output += '\n(This ran inside an iframe: only changes within that frame were observed. Call get_page if the surrounding page should have changed.)';
+        else if (changes.length) result.output += `\nOutside the iframe, the page changed:\n${changes.join('\n')}`;
+        else result.output += '\nThe page around the iframe did not change visibly.';
       }
       return result;
     } catch (err) {

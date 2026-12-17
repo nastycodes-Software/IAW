@@ -31,6 +31,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | Occlusion detection, form-validation feedback | ✅ | `dom-tools.spec.ts` |
 | Native `alert` / `confirm` / `prompt` answered while IAW acts (Cancel by default, `accept_dialog` with approval) | ✅ | `dialogs.spec.ts`, `dialogs.test.ts` |
 | Iframes: nested outlines, frame refs, cross-frame `find`, delegation, same- and cross-origin | ✅ | `agent.spec.ts`, `dom-tools.spec.ts`, `frames.test.ts` |
+| Iframes: `read_text` and `wait_for` cover all frames; actions in a frame report changes around it | ✅ | `agent.spec.ts` |
 | Screenshots for vision models | 🟡 | Implemented; not exercised with a live vision model |
 | Opt-in trusted input via `chrome.debugger` (click, hover, typing, keys, cross-origin iframes) and fallback | ✅ | `trusted-input.spec.ts`, `trustedInput.test.ts` |
 | File uploads from files the user attached (file inputs, hidden inputs behind buttons, drop zones), with approval | ✅ | `upload.spec.ts`, `uploads.test.ts` |
@@ -61,7 +62,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 
 ## Known limitations
 
-- **Iframes.** An action's effects are observed only in the frame that acted. `wait_for` and `read_text` without a ref read the top document. Frames smaller than 24×16 px are ignored.
+- **Iframes.** After an action in an iframe, IAW observes that frame and the page around it, but not sibling iframes. Frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this, except for native `<select>` choices, and types text without per-character key events.
 - **Native dialogs.** Answered only during an action and 1.5 s after it. A dialog that appears later, and `beforeunload` prompts, block page tools until the user closes them.
 - **Scope.** One active task per tab. A task works in at most 8 tabs of one window, and background tabs cannot be captured as screenshots.
