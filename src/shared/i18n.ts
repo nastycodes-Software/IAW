@@ -1,4 +1,6 @@
 import { DE } from './locales/de';
+import { ES } from './locales/es';
+import { FR } from './locales/fr';
 
 /**
  * UI localisation. Strings are written in English in the code and wrapped in
@@ -7,12 +9,15 @@ import { DE } from './locales/de';
  * Placeholders use {name}. Text sent to the model is never localised.
  */
 
-export type Locale = 'en' | 'de';
+export type Locale = 'en' | 'de' | 'fr' | 'es';
 export type LanguagePreference = 'auto' | Locale;
-export const LOCALES: Locale[] = ['en', 'de'];
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', de: 'Deutsch' };
+export const LOCALES: Locale[] = ['en', 'de', 'fr', 'es'];
+export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', de: 'Deutsch', fr: 'Français', es: 'Español' };
+/** BCP 47 tags for number, date and plural formatting. */
+const LOCALE_TAGS: Record<Locale, string> = { en: 'en-US', de: 'de-DE', fr: 'fr-FR', es: 'es-ES' };
 
-const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, de: DE };
+/** The dictionary of each language, keyed by the English text. */
+export const DICTIONARIES: Record<Locale, Record<string, string>> = { en: {}, de: DE, fr: FR, es: ES };
 
 let current: Locale = 'en';
 
@@ -49,9 +54,13 @@ export function t(text: string, params?: Params): string {
   return format(DICTIONARIES[current][text] ?? text, params);
 }
 
-/** Translates a count-dependent string: `one` for n = 1, else `other`. {n} is the count. */
+const pluralRules = new Map<Locale, Intl.PluralRules>();
+
+/** Translates a count-dependent string: `one` where the language uses its singular form (1; in French also 0), else `other`. {n} is the count. */
 export function tn(n: number, one: string, other: string, params?: Params): string {
-  return t(n === 1 ? one : other, { n, ...params });
+  let rules = pluralRules.get(current);
+  if (!rules) pluralRules.set(current, (rules = new Intl.PluralRules(LOCALE_TAGS[current])));
+  return t(rules.select(n) === 'one' ? one : other, { n, ...params });
 }
 
 /** Role words in element descriptions such as `button "Send"`, translated for display. */
@@ -85,9 +94,9 @@ export function localizeTarget(description: string): string {
 }
 
 export function formatNumber(n: number): string {
-  return n.toLocaleString(current === 'de' ? 'de-DE' : 'en-US');
+  return n.toLocaleString(LOCALE_TAGS[current]);
 }
 
 export function formatDateTime(at: number | Date): string {
-  return new Date(at).toLocaleString(current === 'de' ? 'de-DE' : 'en-US');
+  return new Date(at).toLocaleString(LOCALE_TAGS[current]);
 }

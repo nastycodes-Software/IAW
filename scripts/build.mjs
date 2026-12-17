@@ -5,7 +5,7 @@
 //  4. manifest, icons and bundled fonts
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, copyFile, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderIcons } from './icons.mjs';
@@ -49,7 +49,7 @@ async function writeManifest() {
   manifest.version = pkg.version;
   await mkdir(dist, { recursive: true });
   await writeFile(resolve(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  for (const locale of ['en', 'de']) {
+  for (const locale of await readdir(resolve(rootDir, 'src/_locales'))) {
     await mkdir(resolve(dist, '_locales', locale), { recursive: true });
     await copyFile(resolve(rootDir, 'src/_locales', locale, 'messages.json'), resolve(dist, '_locales', locale, 'messages.json'));
   }

@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "IAW – Interactive AI Worker"
+  },
+  "description": {
+    "message": "Appelez un assistant IA partout sur le web. Il comprend la page, planifie, agit et vérifie – avec le fournisseur de votre choix."
+  },
+  "commandInvoke": {
+    "message": "Appeler IAW au curseur"
+  },
+  "commandOpenWorkspace": {
+    "message": "Ouvrir l’espace de travail IAW"
+  }
+}

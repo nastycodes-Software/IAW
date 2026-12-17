@@ -1,4 +1,4 @@
-import { msg, t, type LanguagePreference } from './i18n';
+import { LOCALES, msg, t, type LanguagePreference } from './i18n';
 import type { CapabilityOverride, ProviderConfig, ProviderKind } from '../providers/types';
 
 export type Autonomy = 'confirm_all' | 'confirm_consequential' | 'autonomous';
@@ -271,7 +271,7 @@ export function normalizeSettings(raw: unknown): Settings {
       theme: pick(appearance.theme, oneOf<ThemePreference>('system', 'light', 'dark'), d.appearance.theme),
       reducedMotion: pick(appearance.reducedMotion, oneOf<'system' | 'on' | 'off'>('system', 'on', 'off'), d.appearance.reducedMotion),
       accent: pick(appearance.accent, oneOf<Accent>('signal', 'indigo', 'violet', 'sky', 'emerald', 'amber', 'rose'), d.appearance.accent),
-      language: pick(appearance.language, oneOf<LanguagePreference>('auto', 'en', 'de'), d.appearance.language),
+      language: pick(appearance.language, oneOf<LanguagePreference>('auto', ...LOCALES), d.appearance.language),
     },
     history: {
       enabled: pick(history.enabled, isBool, d.history.enabled),

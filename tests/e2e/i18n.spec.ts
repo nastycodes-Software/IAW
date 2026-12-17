@@ -39,3 +39,28 @@ test.describe('German UI', () => {
     await expect(ws.getByText('Done', { exact: true })).toBeVisible();
   });
 });
+
+for (const [uiLanguage, heading, approve, command] of [
+  ['fr-FR', 'Apparence', 'Approuver', 'Appeler IAW au curseur'],
+  ['es-ES', 'Apariencia', 'Aprobar', 'Llamar a IAW en el cursor'],
+] as const) {
+  test.describe(`${uiLanguage} UI`, () => {
+    test.use({ uiLanguage });
+
+    test('follows the browser language in settings, manifest texts and the approval card', async ({ context, sw, server, extensionId }) => {
+      await configure(sw, server);
+      expect(await sw.evaluate(() => chrome.i18n.getMessage('commandInvoke'))).toBe(command);
+      const options = await context.newPage();
+      await options.goto(`chrome-extension://${extensionId}/options/index.html#appearance`);
+      await expect(options.getByRole('heading', { name: heading })).toBeVisible();
+
+      const page = await context.newPage();
+      await page.goto(`${server.url}/form.html`);
+      const ws = await context.newPage();
+      await ws.goto(`chrome-extension://${extensionId}/workspace/index.html?tab=${await tabIdOf(sw, page)}`);
+      await ws.getByRole('textbox').first().fill('Please complete the signup form for me');
+      await ws.getByRole('textbox').first().press('Enter');
+      await expect(ws.getByRole('alertdialog').getByRole('button', { name: approve, exact: true })).toBeVisible({ timeout: 20_000 });
+    });
+  });
+}

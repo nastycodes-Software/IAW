@@ -27,6 +27,6 @@ The interface was English only. German is the first additional language. The ext
 
 ## Consequences
 
-- Adding a language means one dictionary file, an entry in `LOCALES`, a `_locales` folder, and the completeness test extended to it.
+- Adding a language means one dictionary file, entries in `LOCALES`, `LOCALE_NAMES` and `LOCALE_TAGS`, and a `_locales` folder; the completeness test covers every language in `LOCALES`. *Update 2026-12-17:* French and Spanish were added this way.
 - Every new user-facing string needs a German entry in the same commit, or `npm run check` fails.
-- Plural forms cover languages with one/other plurals. Languages with more forms would need `Intl.PluralRules` in `tn`.
+- `tn` picks the form with `Intl.PluralRules`, so French uses the singular for 0 too. Languages with more than two forms (one/other) would need more arguments.

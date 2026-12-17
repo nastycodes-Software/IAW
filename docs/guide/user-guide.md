@@ -85,7 +85,7 @@ The risk categories are: submitting forms, sending messages, purchases, payments
 
 ### Language
 
-IAW's interface is available in English and German. *Appearance → Language* is *Automatic* by default, which follows the browser's language (German for a German browser, English otherwise). The change applies at once to the settings, the workspace and the command bar on open pages. The language of the interface does not limit tasks: you can write to the AI in any language, and it answers in the language you use or the one your custom instructions ask for. Page text quoted in the timeline stays as it is.
+IAW's interface is available in English, German, French and Spanish. *Appearance → Language* is *Automatic* by default, which follows the browser's language (English for any other language). The change applies at once to the settings, the workspace and the command bar on open pages. The language of the interface does not limit tasks: you can write to the AI in any language, and it answers in the language you use or the one your custom instructions ask for. Page text quoted in the timeline stays as it is.
 
 ### Backup and transcripts
 

@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatNumber, resolveLocale, setLocale, t, tn } from '../../src/shared/i18n';
-import { DE } from '../../src/shared/locales/de';
+import { DICTIONARIES, formatNumber, LOCALES, resolveLocale, setLocale, t, tn } from '../../src/shared/i18n';
 
 const SRC = join(import.meta.dirname, '../../src');
 
@@ -38,22 +37,30 @@ function sourceStrings(): Map<string, string> {
 
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-describe('German UI strings', () => {
-  const strings = sourceStrings();
+const strings = sourceStrings();
 
-  it('finds the translated strings in the source', () => {
-    expect(strings.size).toBeGreaterThan(300);
-  });
+it('finds the translated strings in the source', () => {
+  expect(strings.size).toBeGreaterThan(300);
+});
 
-  it('every string has a German translation with the same placeholders', () => {
-    const missing = [...strings].filter(([s]) => !(s in DE)).map(([s, f]) => `${f}: ${s}`);
+describe.each(LOCALES.filter((l) => l !== 'en'))('UI strings: %s', (locale) => {
+  const dict = DICTIONARIES[locale];
+
+  it('every string has a translation with the same placeholders', () => {
+    const missing = [...strings].filter(([s]) => !(s in dict)).map(([s, f]) => `${f}: ${s}`);
     expect(missing).toEqual([]);
-    const wrong = [...strings.keys()].filter((s) => s in DE && placeholders(s).join() !== placeholders(DE[s]!).join());
+    const wrong = [...strings.keys()].filter((s) => s in dict && placeholders(s).join() !== placeholders(dict[s]!).join());
     expect(wrong).toEqual([]);
   });
 
   it('has no translations for strings that are no longer used', () => {
-    expect(Object.keys(DE).filter((k) => !strings.has(k))).toEqual([]);
+    expect(Object.keys(dict).filter((k) => !strings.has(k))).toEqual([]);
+  });
+
+  it('has manifest texts', () => {
+    const own = JSON.parse(readFileSync(join(SRC, '_locales', locale, 'messages.json'), 'utf8')) as Record<string, { message: string }>;
+    const en = JSON.parse(readFileSync(join(SRC, '_locales', 'en', 'messages.json'), 'utf8')) as Record<string, { message: string }>;
+    expect(Object.keys(own).sort()).toEqual(Object.keys(en).sort());
   });
 });
 
@@ -62,7 +69,9 @@ describe('i18n runtime', () => {
 
   it('resolves the language from the preference and the browser', () => {
     expect(resolveLocale('auto', 'de-AT')).toBe('de');
-    expect(resolveLocale('auto', 'fr-FR')).toBe('en');
+    expect(resolveLocale('auto', 'fr-FR')).toBe('fr');
+    expect(resolveLocale('auto', 'es-MX')).toBe('es');
+    expect(resolveLocale('auto', 'ja-JP')).toBe('en');
     expect(resolveLocale('en', 'de-DE')).toBe('en');
     expect(resolveLocale('de', 'en-US')).toBe('de');
   });
@@ -75,5 +84,11 @@ describe('i18n runtime', () => {
     expect(formatNumber(12345)).toBe('12.345');
     expect(tn(1, '{n} tab', '{n} tabs')).toBe('1 Tab');
     expect(tn(1200, '{n} tab', '{n} tabs')).toBe('1.200 Tabs');
+    expect(tn(0, '{n} tab', '{n} tabs')).toBe('0 Tabs');
+    // French uses the singular for 0 and 1.
+    setLocale('fr');
+    expect(tn(0, '{n} tab', '{n} tabs')).toBe('0 onglet');
+    expect(tn(2, '{n} tab', '{n} tabs')).toBe('2 onglets');
+    expect(formatNumber(12345)).toBe('12\u202f345');
   });
 });

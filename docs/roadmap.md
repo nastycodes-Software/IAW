@@ -19,7 +19,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | Multi-tab tasks: background tabs in a task tab group, tab-qualified refs | ✅ | `multi-tab.spec.ts`, `frames.test.ts` |
 | Settings persistence and validation | ✅ | `agent.spec.ts`, `settings.test.ts` |
 | Light and dark themes, reduced motion | ✅ | `screens.spec.ts` (visual review) |
-| Interface in English and German (automatic or chosen), manifest texts localised | ✅ | `i18n.spec.ts`, `i18n.test.ts` (every string translated, placeholders match) |
+| Interface in English, German, French and Spanish (automatic or chosen), manifest texts localised | ✅ | `i18n.spec.ts`, `i18n.test.ts` (every string translated in every language, placeholders match) |
 
 ### Page tools
 
@@ -74,4 +74,4 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | # | Item | Why |
 | --- | --- | --- |
 | 1 | Live verification with Anthropic and OpenAI keys (wire format, prompt caching, vision) | The 🟡 rows above are unit-tested only |
-| 2 | More interface languages | The dictionary format and the completeness test are in place; each language is one file |
+| 2 | Native-speaker review of the French and Spanish texts | They have not been reviewed by native speakers yet |
