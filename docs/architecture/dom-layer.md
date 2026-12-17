@@ -88,7 +88,7 @@ Synthetic events have `isTrusted = false`, and a few sites reject them. With **t
 | --- | --- |
 | `click`, `set_checked` | Mouse move, press and release at the element's centre |
 | `hover` | Mouse move |
-| `type_text` | The field's content is selected (or the caret set to its end with `append`). Then each character is a key press (`keyDown` with its text, `keyUp`), so `keydown`, `keypress`, `input` and `keyup` fire as for a person typing. Texts over 200 characters or with line breaks use `Input.insertText` instead (a line break would be Enter). An empty text sends Delete. |
+| `type_text` | The field's content is selected (or the caret set to its end with `append`). Then each character is a key press (`keyDown` with its text, `keyUp`), so `keydown`, `keypress`, `input` and `keyup` fire as for a person typing. A line break is Shift+Enter, which breaks the line in text areas and rich editors where a plain Enter often sends. Of texts over 2000 characters, the head goes in with `Input.insertText` and the last 40 characters are typed, so listeners still see keystrokes. Line breaks into a single-line input are inserted (the field drops them, as for a paste). An empty text sends Delete. |
 | `press_key` | `Input.dispatchKeyEvent`; the browser performs the default action itself |
 | `select_option` | The select is focused and changed with real ArrowDown / ArrowUp presses until the option is chosen; the browser skips disabled options and fires a trusted `change` per step. On macOS (where arrows open the popup) and for multi-selects, it stays synthetic. |
 

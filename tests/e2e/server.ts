@@ -132,6 +132,19 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Screenshot: ${image ? 'image' : 'none'}. ${all.includes('captured in the background') ? 'Background capture.' : (/Cannot take a screenshot[^\n]*/.exec(all)?.[0] ?? '?')}` };
   }
 
+  if (firstUser.includes('write a message')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Message'), text: 'Hello team,\nthe report is ready.' } },
+          { name: 'type_text', arguments: { ref: refOf(lastText, 'textbox', 'Bio'), text: 'x'.repeat(2400) + 'END' } },
+        ],
+      };
+    }
+    return { text: 'Message written.' };
+  }
+
   if (firstUser.includes('pick a plan')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) {

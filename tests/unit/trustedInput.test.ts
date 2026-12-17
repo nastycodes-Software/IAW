@@ -17,6 +17,11 @@ describe('trusted input: CDP mapping', () => {
     expect(calls.filter((c) => c.params.type === 'keyDown').map((c) => c.params.text)).toEqual(['a', '1', ' ', '😀']);
   });
 
+  it('types a line break as Shift+Enter and skips carriage returns', () => {
+    expect(charEvents('\n')[0]).toMatchObject({ type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8, text: '\r' });
+    expect(charEvents('\r')).toEqual([]);
+  });
+
   it('encodes modifiers as CDP bits', () => {
     expect(modifierBits(NO)).toBe(0);
     expect(modifierBits({ alt: true, ctrl: true, meta: true, shift: true })).toBe(15);

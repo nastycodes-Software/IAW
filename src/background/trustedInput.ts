@@ -48,6 +48,15 @@ export function keyEvents(a: Extract<TrustedAction, { kind: 'key' }>): CdpParams
 
 /** Input.dispatchKeyEvent calls that type one character, like a key press on a keyboard. */
 export function charEvents(ch: string): CdpParams[] {
+  if (ch === '\r') return [];
+  if (ch === '\n') {
+    // Shift+Enter: a line break in text areas and rich editors, where a plain Enter often sends.
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, modifiers: 8 };
+    return [
+      { type: 'keyDown', ...enter, text: '\r', unmodifiedText: '\r' },
+      { type: 'keyUp', ...enter },
+    ];
+  }
   const letter = /^[a-z]$/i.test(ch);
   const digit = /^\d$/.test(ch);
   const code = letter ? `Key${ch.toUpperCase()}` : digit ? `Digit${ch}` : ch === ' ' ? 'Space' : '';

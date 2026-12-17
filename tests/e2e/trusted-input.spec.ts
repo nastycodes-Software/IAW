@@ -58,6 +58,19 @@ test.describe('trusted input with the debugger permission', () => {
     expect(JSON.stringify(server.requests.at(-1)!.messages)).not.toContain('synthetic events were used');
   });
 
+  test('line breaks are typed as Shift+Enter, and long texts end with real key presses', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { trustedInput: true } });
+    const page = await context.newPage();
+    await openStrictSite(page, server.url);
+    const ws = await runTask(page, extensionId, await tabIdOf(sw, page), 'Write a message on the strict site');
+    await expect(ws.getByText('Message written.')).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('#msg')).toHaveValue('Hello team,\nthe report is ready.');
+    await expect(page.locator('#bio')).toHaveValue('x'.repeat(2400) + 'END');
+    // The 2403 characters: the head is inserted, the last 40 are typed.
+    expect(await page.evaluate(() => (window as unknown as { __bioKeys: number }).__bioKeys)).toBe(40);
+    expect(await page.evaluate(() => (window as unknown as { __log: string[] }).__log)).not.toContain('Message sent early');
+  });
+
   test('a background tab of the task can be captured as a screenshot', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server, { agent: { trustedInput: true, allowScreenshots: true }, providers: [visionMock(server.url)] });
     const page = await context.newPage();

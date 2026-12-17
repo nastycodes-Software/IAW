@@ -30,6 +30,6 @@ The background honours a request only while it runs a page action for that tab (
 - Sites that ignore synthetic events work when the user opts in. Native default actions (Enter submits, Tab moves focus) come from the browser itself.
 - Approvals and the policy are unchanged: preflight still runs in the content script before any input.
 - The page cannot borrow the debugger. Only content scripts can message the background, and only while an action runs in that tab.
-- Text arrives through `Input.insertText`. That gives trusted `beforeinput`/`input` events but no per-character key events. *Update 2026-12-17:* texts up to 200 characters without line breaks are now typed key by key (`Input.dispatchKeyEvent` with `text`).
+- Text arrives through `Input.insertText`. That gives trusted `beforeinput`/`input` events but no per-character key events. *Update 2026-12-17:* texts are now typed key by key (`Input.dispatchKeyEvent` with `text`), line breaks as Shift+Enter; over 2000 characters, all but the last 40 are inserted.
 - Native `<select>` choices stay synthetic. Opening the browser's own popup through CDP is unreliable. *Update 2026-12-17:* the closed select is now changed with real arrow keys, except on macOS.
 - While a task acts, the browser shows its debugging bar. If DevTools are open on the tab, IAW falls back to synthetic events.

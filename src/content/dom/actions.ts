@@ -227,14 +227,27 @@ function selectForTyping(el: HTMLElement, append: boolean) {
   sel.addRange(range);
 }
 
-/** Texts up to this length are typed key by key with trusted input; longer ones are inserted at once. */
-const KEY_BY_KEY_MAX = 200;
+/** Texts up to this length are typed key by key with trusted input. */
+const KEY_BY_KEY_MAX = 2000;
+/** Of a longer text, the rest is inserted at once and this many last characters are typed. */
+const TYPED_TAIL = 40;
 
-/** Types through trusted input. False if trusted input became unavailable (nothing was changed then). */
+/**
+ * Types through trusted input. False if trusted input became unavailable
+ * (nothing was changed then). Key by key, so sites that listen to keystrokes
+ * see them; line breaks are Shift+Enter in multi-line fields (a plain Enter
+ * often sends). Single-line inputs cannot hold line breaks: such text is
+ * inserted, and the field drops them as it would for a paste.
+ */
 async function typeTrusted(el: HTMLElement, text: string, append: boolean): Promise<boolean> {
   selectForTyping(el, append);
-  // Key by key, so sites that listen to keystrokes see them. Line breaks would be Enter (and could submit), so such text is inserted.
-  if (text && text.length <= KEY_BY_KEY_MAX && !/[\r\n]/.test(text)) return viaTrusted({ kind: 'typeChars', text });
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const singleLine = el instanceof HTMLInputElement;
+  if (normalized && !(singleLine && normalized.includes('\n'))) {
+    if (normalized.length <= KEY_BY_KEY_MAX) return viaTrusted({ kind: 'typeChars', text: normalized });
+    const head = normalized.slice(0, -TYPED_TAIL);
+    return (await viaTrusted({ kind: 'insertText', text: head })) && viaTrusted({ kind: 'typeChars', text: normalized.slice(-TYPED_TAIL) });
+  }
   if (text) return viaTrusted({ kind: 'insertText', text });
   if (append) return true;
   return viaTrusted({ kind: 'key', ...keyInfo('Delete'), mods: NO_MODS });
