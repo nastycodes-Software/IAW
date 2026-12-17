@@ -22,7 +22,11 @@
     window.__events = [];
     addEventListener('message', (e) => {
       window.__events.push(e.data);
-      if (e.data && 'promo' in e.data) document.getElementById('total').textContent = `Total: 90 € with promo ${e.data.promo}`;
+      if (e.data && 'promo' in e.data) {
+        document.getElementById('total').textContent = `Total: 90 € with promo ${e.data.promo}`;
+        // A sibling iframe reacts too.
+        document.getElementById('card').contentWindow.postMessage({ promo: e.data.promo }, '*');
+      }
     });
   </script>
 </body></html>

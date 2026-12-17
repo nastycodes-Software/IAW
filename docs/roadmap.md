@@ -63,7 +63,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 
 ## Known limitations
 
-- **Iframes.** After an action in an iframe, IAW observes that frame and the page around it, but not sibling iframes. Frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
+- **Iframes.** After an action, IAW compares the other frames at a coarse level (status messages, dialogs, amount of text); for details the agent reads the frame. At most 8 iframes per page are observed, and frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this: it types key by key and changes native selects with arrow keys. Exceptions: texts over 200 characters or with line breaks are inserted at once, and selects on macOS stay synthetic.
 - **Native dialogs.** `alert`, `confirm` and `prompt` are answered while a task runs. *Leave site?* prompts (`beforeunload`) come from the browser and still wait for the user.
 - **Scope.** One active task per tab, and a task works in at most 8 tabs of one window (by design, to keep tasks reviewable). Background tabs can be captured as screenshots only with trusted input on.

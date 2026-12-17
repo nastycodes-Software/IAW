@@ -7,7 +7,11 @@
     <button type="button" id="save">Save card</button>
   </form>
   <p id="status" role="status"></p>
+  <p id="discount" role="status"></p>
   <script>
+    addEventListener('message', (e) => {
+      if (e.data && 'promo' in e.data) document.getElementById('discount').textContent = `Discount ${e.data.promo} applies to this card`;
+    });
     document.getElementById('save').addEventListener('click', () => {
       const name = document.getElementById('holder').value;
       document.getElementById('status').textContent = `Saved for ${name}`;

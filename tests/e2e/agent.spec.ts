@@ -175,7 +175,7 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     const ws = await openWorkspace(page, extensionId, await tabIdOf(sw, page));
     await ws.getByLabel('Instruction').fill('Please check the frames');
     await ws.getByLabel('Instruction').press('Enter');
-    await expect(ws.getByText('Outside: yes. Frame text: yes. Waited: yes.')).toBeVisible({ timeout: 25_000 });
+    await expect(ws.getByText('Outside: yes. Frame text: yes. Waited: yes. Sibling: yes.')).toBeVisible({ timeout: 25_000 });
   });
 
   test('"Always allow on" remembers an approval per site, shows it with the audit log, and can be revoked', async ({ context, sw, server, extensionId }) => {

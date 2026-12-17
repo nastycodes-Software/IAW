@@ -210,7 +210,7 @@ function brain(messages: OAMessage[]): Reply {
     const all = toolMsgs.map(text).join('\n');
     const yes = (re: RegExp) => (re.test(all) ? 'yes' : 'no');
     return {
-      text: `Outside: ${yes(/Outside the iframe, the page changed:\nStatus message: “Total: 90 € with promo FALL”/)}. Frame text: ${yes(/\[Text of the iframe “Card[^”]*”\]\nCard holder/)}. Waited: ${yes(/“Code FALL applied” appeared \(in the iframe “Promo”\)/)}.`,
+      text: `Outside: ${yes(/Outside the iframe, the page changed:\nStatus message: “Total: 90 € with promo FALL”/)}. Frame text: ${yes(/\[Text of the iframe “Card[^”]*”\]\nCard holder/)}. Waited: ${yes(/“Code FALL applied” appeared \(in the iframe “Promo”\)/)}. Sibling: ${yes(/In the iframe “Card[^”]*”, the page changed:\nStatus message: “Discount FALL applies to this card”/)}.`,
     };
   }
 

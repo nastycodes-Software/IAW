@@ -169,6 +169,13 @@ async function prepareFrames(tabId: number): Promise<ChildFrame[]> {
   return usable.map((p) => ({ frameId: p.frameId, title: String(p.result!.title ?? '').slice(0, 60) }));
 }
 
+type FrameStates = Map<number, { frameId: number; title: string; state: PageState | null }>;
+
+/** Changes between two snapshots of one frame; null when either could not be read. */
+function compareFrame(before?: { state: PageState | null }, after?: { state: PageState | null }): string[] | null {
+  return before?.state && after?.state ? comparePageStates(before.state, after.state) : null;
+}
+
 async function pageSummary(tabId: number): Promise<string> {
   const tab = await chrome.tabs.get(tabId);
   return `URL: ${tab.url ?? 'unknown'}\nTitle: ${tab.title ?? ''}`;
@@ -498,14 +505,48 @@ export class TabToolHost implements ToolHost {
     return result;
   }
 
-  /** The top document's coarse state, or null when it cannot be read. */
-  private async topState(tab: TaskTab): Promise<PageState | null> {
+  /** A frame's coarse state, or null when it cannot be read. */
+  private async frameState(tab: TaskTab, frameId: number): Promise<PageState | null> {
     try {
-      const { res } = await this.callPage(tab, 'page_state', {}, 0, { timeoutMs: FRAME_TIMEOUT_MS });
+      const { res } = await this.callPage(tab, 'page_state', {}, frameId, { timeoutMs: FRAME_TIMEOUT_MS });
       return 'result' in res ? (JSON.parse(res.result.output) as PageState) : null;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Coarse state of every frame but the one an action runs in: the top
+   * document and the visible iframes. Null when the page has no other frame.
+   */
+  private async otherFrames(tab: TaskTab, acting: number): Promise<FrameStates | null> {
+    const frames = [{ frameId: 0, title: '' }, ...(await prepareFrames(tab.id)).slice(0, MAX_FRAMES)].filter((f) => f.frameId !== acting);
+    if (!frames.length) return null;
+    const states = await Promise.all(frames.map(async (f) => ({ ...f, state: await this.frameState(tab, f.frameId) })));
+    return new Map(states.map((f) => [f.frameId, f]));
+  }
+
+  /** What changed in the frames around an action, as lines for the tool result. */
+  private async aroundAction(tab: TaskTab, acting: number, before: FrameStates | null): Promise<string> {
+    if (!before) return '';
+    const after = await this.otherFrames(tab, acting);
+    const parts: string[] = [];
+    if (acting !== 0) {
+      const top = compareFrame(before.get(0), after?.get(0));
+      if (top === null) parts.push('(This ran inside an iframe: only changes within that frame were observed. Call get_page if the surrounding page should have changed.)');
+      else parts.push(top.length ? `Outside the iframe, the page changed:\n${top.join('\n')}` : 'The page around the iframe did not change visibly.');
+    }
+    for (const [id, f] of before) {
+      if (id === 0) continue;
+      const now = after?.get(id);
+      if (!now) parts.push(`The iframe “${f.title}” is gone.`);
+      else {
+        const changes = compareFrame(f, now);
+        if (changes?.length) parts.push(`In the iframe “${f.title}”, the page changed:\n${changes.join('\n')}`);
+      }
+    }
+    for (const [id, f] of after ?? []) if (id !== 0 && !before.has(id)) parts.push(`A new iframe appeared: “${f.title}”.`);
+    return parts.length ? `\n${parts.join('\n')}` : '';
   }
 
   // ---------- tabs ----------
@@ -656,20 +697,16 @@ export class TabToolHost implements ToolHost {
       if (name === 'find') return await this.find(tab, args);
       if (name === 'wait_for' && typeof args.text === 'string' && args.text) return await this.waitForText(tab, args);
       if (name === 'read_text' && !args.ref) return await this.readPageText(tab, args);
-      // An action inside an iframe: compare the surrounding page before and after.
-      const topBefore = startFrame !== 0 && ACTION_TOOLS.has(name) ? await this.topState(tab) : null;
+      // An action: compare the other frames (top document, sibling iframes) before and after.
+      const around = ACTION_TOOLS.has(name) ? await this.otherFrames(tab, startFrame) : null;
       const files = name === 'upload_file' ? this.attachedFiles(args.files) : undefined;
       const call = () => this.callPage(tab, name, args, startFrame, { files });
       const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(tab.id, call) : await call();
       if (!('result' in res)) throw new Error('Unexpected response from page.');
       const result = res.result;
-      if (frameId !== 0 && ACTION_TOOLS.has(name)) {
+      if (around && frameId === startFrame) {
         await sleep(150);
-        const topAfter = topBefore ? await this.topState(tab) : null;
-        const changes = topBefore && topAfter ? comparePageStates(topBefore, topAfter) : null;
-        if (changes === null) result.output += '\n(This ran inside an iframe: only changes within that frame were observed. Call get_page if the surrounding page should have changed.)';
-        else if (changes.length) result.output += `\nOutside the iframe, the page changed:\n${changes.join('\n')}`;
-        else result.output += '\nThe page around the iframe did not change visibly.';
+        result.output += await this.aroundAction(tab, frameId, around);
       }
       return result;
     } catch (err) {
