@@ -167,7 +167,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
   const submit = useCallback(
     (instruction: string) => {
       const value = instruction.trim();
-      if (!value) return;
+      if (!value || attachments.reading) return;
       const context: InvocationContext = {
         url: location.href,
         title: document.title,
@@ -341,7 +341,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
             <IconButton label={t('Attach files')} size="sm" onClick={attachments.pick} disabled={busy}>
               <IconPaperclip size={15} />
             </IconButton>
-            <IconButton label={t('Run')} size="sm" variant="primary" disabled={!text.trim() || busy} onClick={() => submit(text)}>
+            <IconButton label={t('Run')} size="sm" variant="primary" disabled={!text.trim() || busy || attachments.reading} onClick={() => submit(text)}>
               <IconArrowUp size={15} />
             </IconButton>
           </div>

@@ -243,6 +243,20 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Done. ${status()}. Later dialog reported: ${later ? 'yes' : 'no'}` };
   }
 
+  if (firstUser.includes('upload without inputs')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) {
+      return {
+        calls: [
+          { name: 'upload_file', arguments: { ref: refOf(lastText, 'button', 'Add photo'), files: ['cv.txt'] } },
+          { name: 'upload_file', arguments: { ref: refOf(lastText, 'button', 'Open document'), files: ['cv.txt'] } },
+          { name: 'upload_file', arguments: { ref: refOf(lastText, 'textbox', 'Comment'), files: ['cv.txt'] } },
+        ],
+      };
+    }
+    return { text: `Results:\n${toolMsgs.slice(-3).map((m) => text(m).split('\n')[0]).join('\n')}` };
+  }
+
   if (firstUser.includes('upload my cv')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) return { calls: [{ name: 'upload_file', arguments: { ref: refOf(lastText, 'button', 'Choose file'), files: ['cv.txt'] } }] };

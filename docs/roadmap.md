@@ -67,7 +67,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this: it types key by key and changes native selects with arrow keys. Exceptions: of texts over 2000 characters only the last 40 are typed (the rest is inserted at once), and selects on macOS stay synthetic, because there arrow keys open the native menu.
 - **Native dialogs.** `alert`, `confirm` and `prompt` are answered while a task runs. *Leave site?* prompts (`beforeunload`) come from the browser and still wait for the user.
 - **Scope.** One active task per tab, and a task works in at most 8 tabs of one window (by design, to keep tasks reviewable). Background tabs can be captured as screenshots only with trusted input on.
-- **Files.** Uploads work with files the user attached, through file inputs and drop zones, but not with uploaders that only use `showOpenFilePicker()` or paste. Downloads that a page starts go to the browser's normal download handling; IAW does not read downloaded files.
+- **Files.** Uploads work with files the user attached, through file inputs and drop zones, including file inputs the page creates on click, `showOpenFilePicker()` (where the browser has it; Brave does not) and pasting into text fields. Downloads that a page starts go to the browser's normal download handling; IAW does not read downloaded files.
 
 ## Next
 

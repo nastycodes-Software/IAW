@@ -178,7 +178,7 @@ function Workspace({ settings }: { settings: Settings }) {
 
   const submit = () => {
     const value = text.trim();
-    if (!value || busy) return;
+    if (!value || busy || attachments.reading) return;
     const tabId = session?.tabId ?? tab?.id;
     client.send({
       type: 'start',
@@ -330,7 +330,7 @@ function Workspace({ settings }: { settings: Settings }) {
                 <IconButton label={t('Attach files')} className="ml-auto" disabled={busy} onClick={attachments.pick}>
                   <IconPaperclip size={15} />
                 </IconButton>
-                <IconButton label={t('Run')} variant="primary" disabled={!text.trim() || busy || !provider} onClick={submit}>
+                <IconButton label={t('Run')} variant="primary" disabled={!text.trim() || busy || !provider || attachments.reading} onClick={submit}>
                   <IconArrowUp size={15} />
                 </IconButton>
               </div>

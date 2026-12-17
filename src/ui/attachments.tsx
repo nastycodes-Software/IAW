@@ -35,6 +35,8 @@ function pickFiles(): Promise<File[]> {
 export function useAttachments() {
   const [files, setFiles] = useState<FileAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Files still being read: a task sent now would go without them. */
+  const [reading, setReading] = useState(0);
 
   const add = useCallback(
     async (picked: File[]) => {
@@ -44,12 +46,15 @@ export function useAttachments() {
         setError(t('The attached files are too large (at most {mb} MB per task).', { mb: MAX_ATTACHMENT_BYTES / 1024 / 1024 }));
         return;
       }
+      setReading((n) => n + 1);
       try {
         const read = await Promise.all(picked.map(async (f) => ({ name: f.name, type: f.type, size: f.size, data: await readBase64(f) })));
         setFiles((prev) => [...prev, ...read]);
         setError(null);
       } catch {
         setError(t('A file could not be read.'));
+      } finally {
+        setReading((n) => n - 1);
       }
     },
     [files],
@@ -58,6 +63,7 @@ export function useAttachments() {
   return {
     files,
     error,
+    reading: reading > 0,
     pick: () => void pickFiles().then(add),
     add: (picked: File[]) => void add(picked),
     remove: (index: number) => setFiles((prev) => prev.filter((_, i) => i !== index)),

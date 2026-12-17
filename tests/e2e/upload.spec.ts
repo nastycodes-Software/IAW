@@ -40,6 +40,34 @@ test.describe('File uploads', () => {
     await expect(ws.getByText('cv.txt').first()).toBeVisible();
   });
 
+  test('uploads reach file inputs the page creates on click, showOpenFilePicker and pasting', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { autonomy: 'autonomous' } });
+    const page = await context.newPage();
+    await page.goto(`${server.url}/upload.html`);
+    const pickerApi = await page.evaluate(() => 'showOpenFilePicker' in window);
+    const ws = await context.newPage();
+    await ws.goto(`chrome-extension://${extensionId}/workspace/index.html?tab=${await tabIdOf(sw, page)}`);
+    const chooser = ws.waitForEvent('filechooser');
+    await ws.getByRole('button', { name: 'Attach files' }).click();
+    await (await chooser).setFiles([{ name: 'cv.txt', mimeType: 'text/plain', buffer: Buffer.from('Ada Lovelace – analyst') }]);
+    await expect(ws.getByText('cv.txt')).toBeVisible();
+    // No native file dialog may open in the page.
+    page.on('filechooser', () => {
+      throw new Error('A file dialog opened');
+    });
+    await ws.getByLabel('Instruction').fill('Please upload without inputs');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Results:')).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator('#photo-status')).toHaveText('Photo: cv.txt');
+    await expect(page.locator('#paste-status')).toHaveText('Pasted: cv.txt');
+    if (pickerApi) await expect(page.locator('#open-status')).toHaveText('Document: cv.txt “Ada Lovelace – analyst”');
+    else await expect(page.locator('#open-status')).toHaveText('No file picker API');
+    const told = JSON.stringify(server.requests.at(-1)!.messages);
+    expect(told).toContain('to the file input the page opened');
+    expect(told).toContain('Pasted “cv.txt” into');
+    if (pickerApi) expect(told).toContain('to the file picker the page opened');
+  });
+
   test('clicking a file input is refused; the agent must use upload_file', async ({ context, sw, server }) => {
     const page = await context.newPage();
     await page.goto(`${server.url}/upload.html`);

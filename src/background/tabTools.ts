@@ -8,6 +8,7 @@ import { loadSettings } from '../platform/settingsStore';
 import { comparePageStates, labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, targetFrame, targetTab } from './frames';
 import { TrustedInput } from './trustedInput';
 import { installDialogGuard } from './dialogGuard';
+import { installFilePicker } from './filePicker';
 
 const log = createLogger('tools');
 const TOOL_TIMEOUT_MS = 45_000;
@@ -324,6 +325,7 @@ export class TabToolHost implements ToolHost {
       }
       if (!opts.preflight) {
         await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, world: 'MAIN', func: installDialogGuard }).catch((err: unknown) => log.debug('dialog guard failed', err));
+        if (name === 'upload_file') await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [frameId] }, world: 'MAIN', func: installFilePicker }).catch((err: unknown) => log.debug('file picker failed', err));
       }
       const embedded = name === 'get_page' && frameId !== 0 ? { maxChars: opts.maxChars ?? 14_000 } : undefined;
       const res = await sendToPage(tab.id, { type: 'iaw.tool', name, args, preflight: opts.preflight, refPrefix: refPrefixFor(frameId, tab.key), embedded, files: opts.files }, frameId, opts.timeoutMs);

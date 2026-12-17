@@ -462,7 +462,66 @@ function acceptsFile(input: HTMLInputElement, file: File): boolean {
   return accept.some((a) => (a.startsWith('.') ? name.endsWith(a) : a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a));
 }
 
-/** Puts attached files into a file input, or drops them on a drop zone. Returns a description of what happened. */
+/** How long the page may take after the click before it opens a file picker. */
+const PICKER_WAIT_MS = 1500;
+
+/**
+ * Clicks the element while the page-world file picker (background/filePicker.ts)
+ * holds the files: if the page opens a picker – a file input it created, or
+ * showOpenFilePicker() – it gets them. Null when no picker was opened.
+ */
+async function uploadThroughPicker(el: Element, attachments: FileAttachment[]): Promise<{ how: string; names: string[]; offered: number } | null> {
+  const used = new Promise<{ how: string; names: string[]; offered: number } | null>((resolve) => {
+    const done = (v: { how: string; names: string[]; offered: number } | null) => {
+      removeEventListener('iaw-files-used', on);
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const on = (e: Event) => {
+      try {
+        done(JSON.parse(String((e as CustomEvent).detail)));
+      } catch {
+        done(null);
+      }
+    };
+    addEventListener('iaw-files-used', on);
+    const timer = setTimeout(() => done(null), PICKER_WAIT_MS + 500);
+  });
+  dispatchEvent(new CustomEvent('iaw-files-offer', { detail: JSON.stringify({ ms: PICKER_WAIT_MS + 500, files: attachments.map((a) => ({ name: a.name, type: a.type, data: a.data })) }) }));
+  try {
+    await click(el);
+    return await used;
+  } finally {
+    dispatchEvent(new CustomEvent('iaw-files-offer', { detail: JSON.stringify({ files: [] }) }));
+  }
+}
+
+/** Pastes files into an editable element, as Ctrl+V with files on the clipboard would. True if the page handled it. */
+function pasteFiles(el: HTMLElement, files: File[]): boolean {
+  el.focus();
+  const dt = new DataTransfer();
+  for (const f of files) dt.items.add(f);
+  return !el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData: dt }));
+}
+
+async function dropFiles(el: Element, files: File[]): Promise<boolean> {
+  prepare(el);
+  await scrollIntoViewIfNeeded(el);
+  const { x, y } = center(el);
+  const dt = new DataTransfer();
+  for (const f of files) dt.items.add(f);
+  const drag = (type: string) => el.dispatchEvent(new DragEvent(type, { ...mouseInit(x, y), dataTransfer: dt }));
+  drag('dragenter');
+  drag('dragover');
+  return !drag('drop');
+}
+
+/**
+ * Uploads attached files to what the element stands for, trying in order:
+ * a file input (the element, its label's control, or one nearby); pasting,
+ * for text fields and editors; the file picker the page opens when the
+ * element is clicked; dropping the files on it. Returns what happened.
+ */
 export async function uploadFiles(el: Element, attachments: FileAttachment[]): Promise<string> {
   if (!el.isConnected) throw new ActionError('Element is no longer on the page.');
   const files = attachments.map(toFile);
@@ -479,19 +538,22 @@ export async function uploadFiles(el: Element, attachments: FileAttachment[]): P
     const note = rejected.length ? ` Note: the input only accepts ${input.accept}, so the page may reject ${rejected.map((f) => `“${f.name}”`).join(', ')}.` : '';
     return `Put ${names} into the file input ${describeElement(input)}.${note}`;
   }
-  // No file input: treat the element as a drop zone.
-  prepare(el);
-  await scrollIntoViewIfNeeded(el);
-  const { x, y } = center(el);
-  const dt = new DataTransfer();
-  for (const f of files) dt.items.add(f);
-  const drag = (type: string) => el.dispatchEvent(new DragEvent(type, { ...mouseInit(x, y), dataTransfer: dt }));
-  drag('dragenter');
-  drag('dragover');
-  const accepted = !drag('drop');
-  return accepted
-    ? `Dropped ${names} on ${describeElement(el)}.`
-    : `Dropped ${names} on ${describeElement(el)}, but the page did not handle the drop. If this is not an upload area, find the file input or the upload button.`;
+  if (isEditable(el)) {
+    return pasteFiles(el as HTMLElement, files)
+      ? `Pasted ${names} into ${describeElement(el)}.`
+      : `Pasted ${names} into ${describeElement(el)}, but the page did not handle pasted files. Look for an upload button or a drop area instead.`;
+  }
+  const text = `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`.toLowerCase();
+  const dropFirst = /\b(drop|drag)\b|ziehen|ablegen/.test(text);
+  if (dropFirst && (await dropFiles(el, files))) return `Dropped ${names} on ${describeElement(el)}.`;
+  const picked = await uploadThroughPicker(el, attachments);
+  if (picked) {
+    const via = picked.how === 'picker' ? 'the file picker the page opened' : 'the file input the page opened';
+    const left = picked.offered > picked.names.length ? ` It takes one file at a time, so only “${picked.names[0]}” was uploaded; upload the others separately.` : '';
+    return `Clicked ${describeElement(el)} and gave ${picked.names.map((n) => `“${n}”`).join(', ')} to ${via}.${left}`;
+  }
+  if (!dropFirst && (await dropFiles(el, files))) return `Clicked ${describeElement(el)} (no file picker opened) and dropped ${names} on it.`;
+  return `${describeElement(el)} took no files: clicking it opened no file picker, and the page did not handle a drop. Find the file input, the upload button or the drop area.`;
 }
 
 export function checkedState(el: Element): boolean | null {

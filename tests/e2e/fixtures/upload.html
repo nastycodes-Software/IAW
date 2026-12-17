@@ -14,6 +14,13 @@
   </div>
   <div id="drop" role="button" tabindex="0">Drop files here</div>
   <p id="drop-status">Nothing dropped</p>
+  <!-- Uploaders without a file input on the page. -->
+  <button type="button" id="photo">Add photo</button>
+  <p id="photo-status">No photo</p>
+  <button type="button" id="open">Open document</button>
+  <p id="open-status">No document</p>
+  <p><label for="comment">Comment</label> <textarea id="comment"></textarea></p>
+  <p id="paste-status">Nothing pasted</p>
   <script>
     const cv = document.getElementById('cv');
     cv.addEventListener('change', async () => {
@@ -26,6 +33,26 @@
       e.preventDefault();
       const files = [...e.dataTransfer.files];
       document.getElementById('drop-status').textContent = `Received: ${files.map((f) => `${f.name} (${f.type})`).join(', ')}`;
+    });
+    // Creates a file input on the fly, never attached to the page.
+    document.getElementById('photo').addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.addEventListener('change', () => (document.getElementById('photo-status').textContent = `Photo: ${input.files[0]?.name}`));
+      input.click();
+    });
+    // The File System Access API, where the browser has it.
+    document.getElementById('open').addEventListener('click', async () => {
+      if (!window.showOpenFilePicker) return (document.getElementById('open-status').textContent = 'No file picker API');
+      const [handle] = await showOpenFilePicker();
+      const file = await handle.getFile();
+      document.getElementById('open-status').textContent = `Document: ${file.name} “${(await file.text()).trim()}”`;
+    });
+    document.getElementById('comment').addEventListener('paste', (e) => {
+      const files = [...e.clipboardData.files];
+      if (!files.length) return;
+      e.preventDefault();
+      document.getElementById('paste-status').textContent = `Pasted: ${files.map((f) => f.name).join(', ')}`;
     });
   </script>
 </body>
