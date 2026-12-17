@@ -4,7 +4,8 @@ import type { FileAttachment, TrustedAction } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
-import { describeEffects, withEffects } from './dom/observe';
+import { describeEffects, withEffects, type Effects } from './dom/observe';
+import { armDialogs, describeDialogs, disarmDialogs, lastDialogText } from './dom/dialogs';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
 import { pageHeader, snapshot } from './dom/snapshot';
@@ -71,6 +72,7 @@ export async function preflightTool(env: PageToolEnv, name: string, args: Record
     el = deepActiveElement();
     delegateIfFrame(el, args, []);
   }
+  if (args.accept_dialog === true) pf.dialogText = lastDialogText();
   if (el) {
     pf.target = describeElement(el);
     pf.facts = elementFacts(el);
@@ -95,15 +97,27 @@ function formValidityNote(el: Element): string {
 
 const SCROLL_WORDS = { up: msg('up'), down: msg('down'), top: msg('to the top'), bottom: msg('to the bottom') } as const;
 
+/** How the current action answers native confirm/prompt dialogs (set per tool call). */
+let dialogAnswer: { accept: boolean; text?: string } = { accept: false };
+
 async function act(env: PageToolEnv, el: Element, label: string, fn: () => Promise<void> | void, warnIfNoChange = true, checkForm = false) {
   env.indicator.pointAt(el, label);
   await new Promise((r) => setTimeout(r, env.indicator.reducedMotion || !env.indicator.enabled ? 0 : 220));
-  const effects = await withEffects(el, fn, { redactValues: env.redactValues() });
+  const since = armDialogs(dialogAnswer.accept, dialogAnswer.text);
+  let effects: Effects;
+  let dialogs: ReturnType<typeof disarmDialogs> = [];
+  try {
+    effects = await withEffects(el, fn, { redactValues: env.redactValues() });
+  } finally {
+    dialogs = disarmDialogs(since);
+  }
   const formNote = checkForm && el.isConnected && effects.urlAfter === effects.urlBefore ? formValidityNote(el) : '';
-  return { effects, text: describeEffects(effects, warnIfNoChange && !formNote) + formNote };
+  const text = [describeDialogs(dialogs), describeEffects(effects, warnIfNoChange && !formNote && !dialogs.length) + formNote].filter(Boolean).join('\n');
+  return { effects, text };
 }
 
 export async function runPageTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  dialogAnswer = { accept: args.accept_dialog === true, text: str(args.dialog_text) };
   switch (name) {
     case 'get_page': {
       const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;

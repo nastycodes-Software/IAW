@@ -57,6 +57,8 @@ To compare or collect across pages, IAW can open more tabs for a task. They open
 
 Some actions have consequences. IAW pauses before such an action and shows what it wants to do and why, for example *Click button "Create account"* with the reason *Submitting forms*. Choose **Approve** or **Decline**. When you decline, the agent is told and continues without that action.
 
+Pages sometimes ask with the browser's own dialogs (*Are you sure?*). While IAW acts, these do not pop up: IAW dismisses messages and answers *Cancel* to questions, and the agent sees what the page asked. If the task needs a *Yes*, the agent repeats the action and answers *OK*; that asks for your approval, and the dialog's question is part of the reasons. Dialogs the page shows when IAW is not acting open as usual.
+
 | Autonomy (*Agent & safety*) | Behaviour |
 | --- | --- |
 | Confirm every action | Every click, keystroke and navigation needs approval. |

@@ -117,5 +117,5 @@ With the optional `debugger` permission, IAW sends clicks, text and keys as real
 
 - Without trusted input, synthetic events are distinguishable from real input (`isTrusted = false`).
 - Closed shadow roots are not inspected. Inside iframes, effects outside the acting frame are not observed.
-- Native `alert` / `confirm` dialogs block the page until the user closes them.
+- Native dialogs are answered only while IAW acts (Cancel by default). A dialog that opens later, or a `beforeunload` prompt, blocks the page until the user closes it. A page can redefine its own dialog functions, so the guard only works on pages that call the browser's.
 - Keyword classification can miss unusual wording. Critical signals from field types (password, payment autocomplete) do not depend on wording.

@@ -57,6 +57,8 @@ export interface ToolPreflight {
   pageUrl: string;
   /** For press_key on a form field: whether Enter would submit a form. */
   submitsForm?: boolean;
+  /** With accept_dialog: the text of the native dialog the page showed last in this frame (page-derived). */
+  dialogText?: string;
 }
 
 /** A file the user attached to a task. `data` is base64. */

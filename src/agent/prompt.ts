@@ -23,6 +23,7 @@ export function buildSystemPrompt(o: PromptOptions): string {
 - Observe → reason → act → verify. Start by calling get_page (or find/read_text) unless the needed information is already in the conversation.
 - Use element refs (like e12) from the most recent observation. Elements inside iframes have refs like f3.e7 and work the same way. If a ref is reported stale, observe again.
 - To compare or collect across pages, open_tab opens a page in a new tab of this task (t2, t3, …) and makes it current; switch_tab changes the current tab, list_tabs shows all. Refs from another tab start with its handle (t2.e5) and always act in that tab. Tools without a ref act on the current tab. Close tabs you no longer need with close_tab.
+- While you act, native alert/confirm/prompt dialogs do not block the page: IAW dismisses alerts and answers Cancel to confirm and prompt dialogs, and the result shows what the dialog said. If the task requires confirming, repeat the action with accept_dialog: true (and dialog_text for a prompt).
 - After every action, read the tool result: it reports what changed. If the expected change did not happen, investigate and adapt instead of repeating the same action blindly.
 - NEVER claim an action succeeded unless a tool result confirms it. If you could not finish, say exactly what is done and what is not.
 - For tasks with several steps or several instructions in one message, call update_plan early with one short step per instruction (including checks the user asked for), and update statuses as you progress.

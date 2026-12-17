@@ -513,4 +513,6 @@ export const DE: Record<string, string> = {
   "{n} MB": "{n} MB",
   "A file could not be read.": "Eine Datei konnte nicht gelesen werden.",
   "Remove {file}": "{file} entfernen",
+  "Answers OK to the page's dialog": "BestÃ¤tigt den Dialog der Seite mit OK",
+  "{reason} (in the dialog)": "{reason} (im Dialog)",
 };

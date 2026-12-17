@@ -12,6 +12,10 @@ const ref = {
   description: 'Element reference from the page snapshot, e.g. "e12" ("f3.e7" inside an iframe, "t2.e5" in another tab of this task). The action runs in the tab the ref came from.',
 } as const;
 const tab = { type: 'string', description: 'Tab handle from list_tabs or open_tab, e.g. "t2".' } as const;
+const dialog = {
+  accept_dialog: { type: 'boolean', description: 'If the action makes the page show a native confirm() or prompt() dialog, answer OK instead of Cancel (default false).' },
+  dialog_text: { type: 'string', description: 'With accept_dialog: the text to enter into a prompt() dialog.' },
+} as const;
 
 export const PAGE_TOOLS: ToolSpec[] = [
   {
@@ -49,7 +53,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
   {
     name: 'click',
     description: 'Click an element. The result reports what changed (navigation, dialogs, element state).',
-    parameters: { type: 'object', properties: { ref }, required: ['ref'] },
+    parameters: { type: 'object', properties: { ref, ...dialog }, required: ['ref'] },
   },
   {
     name: 'type_text',
@@ -68,7 +72,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
   {
     name: 'press_key',
     description: 'Press a key (Enter, Escape, Tab, ArrowDown, …) on an element or the focused element. Supports modifiers like "Control+a".',
-    parameters: { type: 'object', properties: { key: { type: 'string' }, ref }, required: ['key'] },
+    parameters: { type: 'object', properties: { key: { type: 'string' }, ref, ...dialog }, required: ['key'] },
   },
   {
     name: 'select_option',

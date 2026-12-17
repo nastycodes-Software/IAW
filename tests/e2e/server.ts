@@ -180,6 +180,18 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Collected: ${typed}; current page ${current}; tabs:\n${lastText.trim()}` };
   }
 
+  if (firstUser.includes('handle the dialogs')) {
+    const first = text(toolMsgs[0]);
+    const status = () => /Status: [^\n<]*/.exec(lastText)?.[0] ?? '?';
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Remove report') } }] };
+    if (step === 2) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Remove report'), accept_dialog: true } }] };
+    if (step === 3) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Save draft') } }] };
+    if (step === 4) return { calls: [{ name: 'click', arguments: { ref: refOf(first, 'button', 'Rename'), accept_dialog: true, dialog_text: 'Q4' } }] };
+    if (step === 5) return { calls: [{ name: 'read_text', arguments: {} }] };
+    return { text: `Done. ${status()}` };
+  }
+
   if (firstUser.includes('upload my cv')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) return { calls: [{ name: 'upload_file', arguments: { ref: refOf(lastText, 'button', 'Choose file'), files: ['cv.txt'] } }] };

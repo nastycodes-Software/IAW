@@ -97,6 +97,13 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
     return { level, categories: [...categories], reasons };
   }
 
+  // Accepting a native dialog: what the dialog asked counts like the target's own text.
+  if (args.accept_dialog === true && (tool === 'click' || tool === 'press_key')) {
+    level = maxLevel(level, 'medium');
+    reasons.push(t('Answers OK to the page\'s dialog'));
+    if (preflight?.dialogText) classifyElementText(preflight.dialogText, (c, r) => add(c, t('{reason} (in the dialog)', { reason: r })));
+  }
+
   // Uploading sends the user's files to the site, whatever the element says.
   if (tool === 'upload_file') add('send', t('Uploads {files} to the page', { files: fileNames(args.files) }));
 

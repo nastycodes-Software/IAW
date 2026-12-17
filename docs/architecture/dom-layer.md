@@ -91,6 +91,18 @@ Synthetic events have `isTrusted = false`, and a few sites reject them. With **t
 
 In a subframe, the content script sends its own viewport coordinates. The background maps them to the top frame by asking each enclosing document where its iframe shows that point (`iaw.framePoint`). That document also checks that the point is visible there and not covered. A point covered by IAW's own UI is never clicked for real. If trusted input is unavailable, the action uses synthetic events and the result says why.
 
+## Native dialogs
+
+`alert`, `confirm` and `prompt` block the page's script until someone answers, so a page tool would wait for the user. Before an action, the background installs a small guard in the target frame's own world (`background/dialogGuard.ts`, `chrome.scripting` with `world: "MAIN"`). It wraps the three functions. The content script arms it for the action and 1.5 s after it (`dom/dialogs.ts`); armed, a dialog does not open:
+
+| Dialog | IAW's answer | With `accept_dialog: true` |
+| --- | --- | --- |
+| `alert` | dismissed | dismissed |
+| `confirm` | Cancel (`false`) | OK (`true`) |
+| `prompt` | Cancel (`null`) | `dialog_text`, else the default value |
+
+The guard reports each dialog to the content script, and the tool result quotes it with the answer. Cancel is the safe default. To confirm, the agent repeats the action with `accept_dialog`, which the policy rates at least medium and classifies by the dialog's text, so *Delete all invoices?* asks like a delete button. Unarmed, the original functions run: the page's own dialogs work as usual for the user. A dialog that opens later than the grace period, or a `beforeunload` prompt, still blocks; the page tool then times out with a hint to close it.
+
 ## Effect verification
 
 Each action runs inside an observation window (`observe.ts`). A `MutationObserver`, plus a URL check, records what happened:
@@ -100,6 +112,7 @@ Each action runs inside an observation window (`observe.ts`). A `MutationObserve
 - new `role=status` / `alert` / live-region text,
 - content that was added or removed,
 - the target's state afterwards (value, checked, expanded) or its removal,
-- form validation: required or invalid fields that stopped a submission.
+- form validation: required or invalid fields that stopped a submission,
+- native dialogs the page showed, with IAW's answer (see below).
 
 `describeEffects` turns this record into the tool result. If nothing observable changed, the result says so, and the agent must not report success.
