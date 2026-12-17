@@ -102,4 +102,6 @@ To save one task as a readable Markdown transcript, open it in the workspace and
 
 A few sites ignore simulated clicks and typing. Turn on **Agent & safety → Input → Trusted input** to have IAW act through the browser's debugger instead. The browser asks for the permission when you turn it on. While IAW acts, it shows a bar saying that IAW is debugging the browser. Closing that bar, or having DevTools open on the tab, makes IAW fall back to simulated input. Turning the setting off gives the permission back.
 
+With trusted input on, IAW can also take screenshots of a task's background tabs, without switching to them. Without it, screenshots work only for the tab you are looking at.
+
 All data stays in your browser profile. API keys are stored separately from other settings and are never readable by web pages.

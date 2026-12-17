@@ -15,6 +15,11 @@ async function runTask(page: Page, extensionId: string, tabId: number, instructi
   return ws;
 }
 
+/** The mock provider with vision on, so the screenshot tool is offered. */
+function visionMock(url: string) {
+  return { id: 'mock', kind: 'openai-compatible', name: 'Mock', baseUrl: `${url}/v1`, defaultModel: 'mock-agent', params: {}, overrides: { streaming: 'auto', toolCalling: 'on', vision: 'on' }, headers: {}, hasApiKey: false };
+}
+
 async function openStrictSite(page: Page, url: string) {
   await page.goto(`${url}/trusted.html`);
   await page.frameLocator('#frame').getByText('Frame button').waitFor();
@@ -53,6 +58,16 @@ test.describe('trusted input with the debugger permission', () => {
     expect(JSON.stringify(server.requests.at(-1)!.messages)).not.toContain('synthetic events were used');
   });
 
+  test('a background tab of the task can be captured as a screenshot', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { trustedInput: true, allowScreenshots: true }, providers: [visionMock(server.url)] });
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const ws = await runTask(page, extensionId, await tabIdOf(sw, page), `Screenshot the other tab ${server.url}/page2.html`);
+    await expect(ws.getByText('Screenshot: image. Background capture.')).toBeVisible({ timeout: 25_000 });
+    // The task's second tab stayed in the background.
+    expect(await sw.evaluate(async (url) => (await chrome.tabs.query({ url }))[0]?.active, `${server.url}/page2.html`)).toBe(false);
+  });
+
   test('typing an empty text clears a field with a real key press', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server, { agent: { trustedInput: true } });
     const page = await context.newPage();
@@ -68,6 +83,14 @@ test.describe('trusted input with the debugger permission', () => {
 });
 
 test.describe('trusted input without the permission', () => {
+  test('a background tab cannot be captured, and the agent learns why', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server, { agent: { trustedInput: true, allowScreenshots: true }, providers: [visionMock(server.url)] });
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const ws = await runTask(page, extensionId, await tabIdOf(sw, page), `Screenshot the other tab ${server.url}/page2.html`);
+    await expect(ws.getByText(/^Screenshot: none\. Cannot take a screenshot: the tab is not visible, and capturing it in the background failed \(the "debugger" permission has not been granted\)/)).toBeVisible({ timeout: 25_000 });
+  });
+
   test('falls back to synthetic events and says so', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server, { agent: { trustedInput: true } });
     const page = await context.newPage();

@@ -33,6 +33,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | Iframes: nested outlines, frame refs, cross-frame `find`, delegation, same- and cross-origin | ✅ | `agent.spec.ts`, `dom-tools.spec.ts`, `frames.test.ts` |
 | Iframes: `read_text` and `wait_for` cover all frames; actions in a frame report changes around it | ✅ | `agent.spec.ts` |
 | Screenshots for vision models | 🟡 | Implemented; not exercised with a live vision model |
+| Screenshots of a task's background tabs (with trusted input), with a clear reason without it | ✅ | `trusted-input.spec.ts` (headless Brave; a headed browser may throttle background tabs, hence an 8 s timeout) |
 | Opt-in trusted input via `chrome.debugger` (click, hover, key-by-key typing, keys, native selects, cross-origin iframes) and fallback | ✅ | `trusted-input.spec.ts`, `trustedInput.test.ts` |
 | File uploads from files the user attached (file inputs, hidden inputs behind buttons, drop zones), with approval | ✅ | `upload.spec.ts`, `uploads.test.ts` |
 
@@ -65,7 +66,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 - **Iframes.** After an action in an iframe, IAW observes that frame and the page around it, but not sibling iframes. Frames smaller than 24×16 px (tracking pixels) are ignored on purpose.
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this: it types key by key and changes native selects with arrow keys. Exceptions: texts over 200 characters or with line breaks are inserted at once, and selects on macOS stay synthetic.
 - **Native dialogs.** Answered only during an action and 1.5 s after it. A dialog that appears later, and `beforeunload` prompts, block page tools until the user closes them.
-- **Scope.** One active task per tab. A task works in at most 8 tabs of one window, and background tabs cannot be captured as screenshots.
+- **Scope.** One active task per tab, and a task works in at most 8 tabs of one window (by design, to keep tasks reviewable). Background tabs can be captured as screenshots only with trusted input on.
 - **Files.** Uploads work with files the user attached, through file inputs and drop zones, but not with uploaders that only use `showOpenFilePicker()` or paste. Downloads that a page starts go to the browser's normal download handling; IAW does not read downloaded files.
 
 ## Next

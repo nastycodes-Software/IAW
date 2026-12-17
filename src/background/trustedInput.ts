@@ -138,6 +138,30 @@ export class TrustedInput {
     }
   }
 
+  /**
+   * Captures a tab that is not visible (a background tab of the task) with
+   * Page.captureScreenshot. Uses the same opt-in, permission and attachment
+   * as trusted input. Returns a JPEG as base64, or throws a readable reason.
+   */
+  async captureBackground(tabId: number, timeoutMs = 8_000): Promise<string> {
+    if (!(await this.deps.enabled())) throw new Error('trusted input is turned off');
+    if (!chrome.debugger || !(await chrome.permissions.contains({ permissions: ['debugger'] }))) throw new Error('the "debugger" permission has not been granted');
+    const cancelled = this.cancelledAt.get(tabId);
+    if (cancelled !== undefined && Date.now() - cancelled < CANCEL_BACKOFF_MS) throw new Error('the debugging session was cancelled in the browser');
+    await this.attach(tabId);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const shot = chrome.debugger.sendCommand({ tabId }, 'Page.captureScreenshot', { format: 'jpeg', quality: 70 }) as Promise<{ data?: string } | undefined>;
+      const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error('the browser did not render the background tab in time')), timeoutMs)));
+      const res = await Promise.race([shot, timeout]);
+      if (!res?.data) throw new Error('the browser returned no image');
+      return res.data;
+    } finally {
+      clearTimeout(timer);
+      this.scheduleDetach(tabId);
+    }
+  }
+
   /** Detaches from a tab now (tab closed, setting turned off). */
   async release(tabId?: number): Promise<void> {
     const tabs = tabId === undefined ? [...this.attached] : [tabId];

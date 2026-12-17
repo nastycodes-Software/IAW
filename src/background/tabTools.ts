@@ -178,8 +178,24 @@ async function pageSummary(tabId: number): Promise<string> {
 
 async function captureScreenshot(tabId: number): Promise<ToolResult> {
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.active) return { ok: false, output: 'Cannot take a screenshot: the tab is not visible. Ask the user to switch to it.', summary: t('Tab not visible') };
-  const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 70 });
+  let dataUrl: string;
+  let note = '';
+  if (tab.active) {
+    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 70 });
+  } else {
+    // A background tab (another tab of the task): only through the debugger, when the user allowed it.
+    try {
+      dataUrl = `data:image/jpeg;base64,${await trustedInput.captureBackground(tabId)}`;
+      note = ' (captured in the background)';
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        output: `Cannot take a screenshot: the tab is not visible, and capturing it in the background failed (${why}). Background tabs can be captured when the user turns on trusted input in IAW's settings. Otherwise use get_page or read_text.`,
+        summary: t('Tab not visible'),
+      };
+    }
+  }
   let data = dataUrl.slice(dataUrl.indexOf(',') + 1);
   // Downscale large captures to keep requests small.
   try {
@@ -198,7 +214,7 @@ async function captureScreenshot(tabId: number): Promise<ToolResult> {
   } catch (err) {
     log.debug('screenshot downscale failed', err);
   }
-  return { ok: true, output: `Screenshot of the visible viewport.\n${await pageSummary(tabId)}`, summary: t('Captured viewport'), image: { mediaType: 'image/jpeg', data } };
+  return { ok: true, output: `Screenshot of the visible viewport${note}.\n${await pageSummary(tabId)}`, summary: note ? t('Captured background tab') : t('Captured viewport'), image: { mediaType: 'image/jpeg', data } };
 }
 
 /** A tab the task works in. `key` is the model-facing handle ("t1", "t2", …). */

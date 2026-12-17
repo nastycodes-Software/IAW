@@ -123,6 +123,15 @@ function brain(messages: OAMessage[]): Reply {
     return { text: /Field value is now ""/.test(lastText) ? 'Cleared.' : `Not cleared: ${lastText.slice(0, 200)}` };
   }
 
+  if (firstUser.includes('screenshot the other tab')) {
+    if (step === 0) return { calls: [{ name: 'open_tab', arguments: { url: firstUser.match(/https?:\/\/\S+/)![0] } }] };
+    if (step === 1) return { calls: [{ name: 'screenshot', arguments: {} }] };
+    // OpenAI-style APIs carry a tool's image in a user message after the tool result.
+    const image = messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'));
+    const all = toolMsgs.map(text).join('\n');
+    return { text: `Screenshot: ${image ? 'image' : 'none'}. ${all.includes('captured in the background') ? 'Background capture.' : (/Cannot take a screenshot[^\n]*/.exec(all)?.[0] ?? '?')}` };
+  }
+
   if (firstUser.includes('pick a plan')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) {

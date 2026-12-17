@@ -103,6 +103,7 @@ With the optional `debugger` permission, IAW sends clicks, text and keys as real
 - **Gated by actions.** The background performs trusted input only while it runs a page action for that tab. The policy and any approval come first, as for synthetic input.
 - **Not reachable from pages.** Requests come from IAW's content script over `chrome.runtime`, which page scripts cannot use. The background takes the tab and frame from `sender`, which pages cannot forge.
 - **Short attachment.** The debugger detaches 15 s after the last input, when the tab closes, and when the setting is turned off. While it is attached, the browser shows its debugging bar. Cancelling that bar stops trusted input for that tab for 5 minutes.
+- **Background screenshots.** With the same opt-in, `screenshot` of a task's background tab uses `Page.captureScreenshot` (8 s timeout) instead of switching tabs. It is read-only and follows the same attachment and detach rules.
 - **No blind clicks.** The hit test runs before every click. In subframes, each enclosing document confirms that its iframe is visible and not covered at that point.
 
 ## Data handling

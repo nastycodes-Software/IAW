@@ -515,4 +515,5 @@ export const DE: Record<string, string> = {
   "Remove {file}": "{file} entfernen",
   "Answers OK to the page's dialog": "BestÃ¤tigt den Dialog der Seite mit OK",
   "{reason} (in the dialog)": "{reason} (im Dialog)",
+  "Captured background tab": "Hintergrund-Tab aufgenommen",
 };
