@@ -1,7 +1,7 @@
 import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
-import type { TrustedAction } from '../shared/tools';
-import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, useTrustedInput } from './dom/actions';
+import type { FileAttachment, TrustedAction } from '../shared/tools';
+import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
 import { describeEffects, withEffects } from './dom/observe';
@@ -21,6 +21,8 @@ export interface PageToolEnv {
   embedded?: { maxChars: number };
   /** Delivers input as trusted browser input; set when the user turned trusted input on. */
   trustedInput?: (action: TrustedAction) => Promise<void>;
+  /** upload_file only: the attached files the call names. */
+  files?: FileAttachment[];
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -209,6 +211,16 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const { text } = await act(env, el, t('Select “{option}”', { option }), () => void (chosen = selectOption(el, option)), false);
       return { ok: true, output: `${note}Selected “${chosen}” in ${describeElement(el)}.\n${text}`, summary: t('Selected “{option}”', { option: chosen }) };
     }
+    case 'upload_file': {
+      const { el, note } = resolveRef(env, args)!;
+      if (!env.files?.length) throw new ToolInputError('No attached files were provided for this upload.');
+      let done = '';
+      const shown = localizeTarget(describeElement(el));
+      const { text } = await act(env, el, t('Upload to {target}', { target: shown }), async () => {
+        done = await uploadFiles(el, env.files!);
+      });
+      return { ok: true, output: `${note}${done}\n${text}`, summary: tn(env.files.length, 'Uploaded {n} file', 'Uploaded {n} files') };
+    }
     case 'set_checked': {
       const { el, note } = resolveRef(env, args)!;
       const want = args.checked === true;
@@ -254,7 +266,8 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
   }
 }
 
-export async function handleToolRequest(env: PageToolEnv, name: string, args: Record<string, unknown>, preflight: boolean): Promise<PageToolResponse> {
+export async function handleToolRequest(env: PageToolEnv, name: string, args: Record<string, unknown>, preflight: boolean, files?: FileAttachment[]): Promise<PageToolResponse> {
+  if (files) env.files = files;
   try {
     if (preflight) return { ok: true, preflight: await preflightTool(env, name, args) };
     useTrustedInput(env.trustedInput ?? null);

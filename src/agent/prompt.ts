@@ -44,12 +44,24 @@ export function buildSystemPrompt(o: PromptOptions): string {
 Today's date: ${date}.${o.customInstructions?.trim() ? `\n\n# User preferences\n${o.customInstructions.trim()}` : ''}`;
 }
 
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
 export function buildUserTurn(instruction: string, ctx: InvocationContext | undefined, wrap: (text: string, source: string) => string): string {
   const parts = [instruction.trim()];
   if (ctx) {
-    const lines: string[] = [`Current page: ${ctx.title ? `“${neutralize(ctx.title.slice(0, 120))}” ` : ''}${ctx.url}`];
+    const lines: string[] = [];
+    if (ctx.url) lines.push(`Current page: ${ctx.title ? `“${neutralize(ctx.title.slice(0, 120))}” ` : ''}${ctx.url}`);
     if (ctx.target) lines.push(`The user is pointing at element ${ctx.target.ref}: ${neutralize(ctx.target.description.slice(0, 200))} (description taken from the page)`);
     if (ctx.selection) lines.push(`The user has selected this text:\n${wrap(ctx.selection.slice(0, 4000), 'selection')}`);
+    if (ctx.files?.length) {
+      const list = ctx.files.map((f) => `- “${neutralize(f.name)}” (${f.type || 'unknown type'}, ${formatBytes(f.size)})`).join('\n');
+      lines.push(`The user attached these files to the task. Upload them with upload_file when the task calls for it:\n${list}`);
+    }
+    if (!lines.length) return parts[0]!;
     parts.push(`\n\n[Invocation context]\n${lines.join('\n')}`);
   }
   return parts.join('');

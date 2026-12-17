@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Upload – Fixture</title>
+<style>
+  body { font: 16px system-ui; margin: 40px; }
+  #drop { margin-top: 24px; padding: 32px; border: 2px dashed #888; width: 320px; text-align: center; }
+</style></head>
+<body>
+  <h1>Apply for the job</h1>
+  <div class="cv">
+    <button type="button" onclick="document.getElementById('cv').click()">Choose file</button>
+    <input id="cv" type="file" accept=".txt,.pdf" aria-label="Résumé file" style="display:none">
+    <p id="cv-status">No file chosen</p>
+  </div>
+  <div id="drop" role="button" tabindex="0">Drop files here</div>
+  <p id="drop-status">Nothing dropped</p>
+  <script>
+    const cv = document.getElementById('cv');
+    cv.addEventListener('change', async () => {
+      const f = cv.files[0];
+      document.getElementById('cv-status').textContent = f ? `Selected: ${f.name} (${f.size} bytes) “${(await f.text()).trim()}”` : 'No file chosen';
+    });
+    const drop = document.getElementById('drop');
+    drop.addEventListener('dragover', (e) => e.preventDefault());
+    drop.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const files = [...e.dataTransfer.files];
+      document.getElementById('drop-status').textContent = `Received: ${files.map((f) => `${f.name} (${f.type})`).join(', ')}`;
+    });
+  </script>
+</body>
+</html>

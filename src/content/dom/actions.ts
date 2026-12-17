@@ -10,7 +10,7 @@ import {
   isRendered,
   tagOf,
 } from './semantics';
-import type { KeyModifiers, TrustedAction } from '../../shared/tools';
+import type { FileAttachment, KeyModifiers, TrustedAction } from '../../shared/tools';
 
 /** Low-level page interactions using native DOM APIs. Throw ActionError with actionable messages. */
 
@@ -97,7 +97,12 @@ function prepare(el: Element) {
   if (!isRendered(el)) throw new ActionError(`${describeElement(el)} is not visible. It may be hidden in a collapsed menu – open the menu first.`);
 }
 
+const isFileInput = (el: Element | null | undefined): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'file';
+
 export async function click(el: Element): Promise<void> {
+  if (isFileInput(el) || (el instanceof HTMLLabelElement && isFileInput(el.control))) {
+    throw new ActionError(`${describeElement(el)} opens a file dialog that only the user can answer. Use upload_file with a file the user attached instead.`);
+  }
   prepare(el);
   if (isDisabled(el)) throw new ActionError(`${describeElement(el)} is disabled.`);
   await scrollIntoViewIfNeeded(el);
@@ -378,6 +383,82 @@ export function selectOption(el: Element, option: string): string {
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
   return match.label || match.text;
+}
+
+// ---------- file upload ----------
+
+function toFile(a: FileAttachment): File {
+  const bin = atob(a.data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], a.name, { type: a.type, lastModified: Date.now() });
+}
+
+/**
+ * The file input an upload targets: the element itself, the control of a
+ * label, the only file input inside the element or one of its near ancestors
+ * (styled upload buttons usually hide the real input next to them), or the
+ * only file input in the document.
+ */
+export function fileInputFor(el: Element): HTMLInputElement | null {
+  if (isFileInput(el)) return el;
+  if (el instanceof HTMLLabelElement && isFileInput(el.control)) return el.control;
+  const text = `${el.textContent ?? ''} ${el.getAttribute('aria-label') ?? ''}`.toLowerCase();
+  const enabled = (root: ParentNode) => [...root.querySelectorAll<HTMLInputElement>('input[type="file"]')].filter((i) => !i.disabled);
+  const inside = enabled(el);
+  if (inside.length === 1) return inside[0]!;
+  // An area that asks for dropped files is a drop zone, even with a file input elsewhere on the page.
+  if (/\b(drop|drag)\b|ziehen|ablegen/.test(text)) return null;
+  let scope = el.parentElement;
+  for (let level = 0; scope && scope !== document.body && level < 3; level++, scope = scope.parentElement) {
+    const inputs = enabled(scope);
+    if (inputs.length === 1) return inputs[0]!;
+    if (inputs.length > 1) return null;
+  }
+  // A button far from its hidden input: only when it says it uploads, and the page has a single file input.
+  if (!/upload|file|browse|choose|attach|datei|hochladen|durchsuchen|auswählen|anhängen/.test(text)) return null;
+  const all = enabled(document);
+  return all.length === 1 ? all[0]! : null;
+}
+
+function acceptsFile(input: HTMLInputElement, file: File): boolean {
+  const accept = input.accept.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+  if (!accept.length) return true;
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  return accept.some((a) => (a.startsWith('.') ? name.endsWith(a) : a.endsWith('/*') ? type.startsWith(a.slice(0, -1)) : type === a));
+}
+
+/** Puts attached files into a file input, or drops them on a drop zone. Returns a description of what happened. */
+export async function uploadFiles(el: Element, attachments: FileAttachment[]): Promise<string> {
+  if (!el.isConnected) throw new ActionError('Element is no longer on the page.');
+  const files = attachments.map(toFile);
+  const input = fileInputFor(el);
+  const names = files.map((f) => `“${f.name}”`).join(', ');
+  if (input) {
+    if (files.length > 1 && !input.multiple) throw new ActionError(`${describeElement(input)} accepts only one file. Upload the files one at a time if the page offers several inputs.`);
+    const rejected = files.filter((f) => !acceptsFile(input, f));
+    const dt = new DataTransfer();
+    for (const f of files) dt.items.add(f);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const note = rejected.length ? ` Note: the input only accepts ${input.accept}, so the page may reject ${rejected.map((f) => `“${f.name}”`).join(', ')}.` : '';
+    return `Put ${names} into the file input ${describeElement(input)}.${note}`;
+  }
+  // No file input: treat the element as a drop zone.
+  prepare(el);
+  await scrollIntoViewIfNeeded(el);
+  const { x, y } = center(el);
+  const dt = new DataTransfer();
+  for (const f of files) dt.items.add(f);
+  const drag = (type: string) => el.dispatchEvent(new DragEvent(type, { ...mouseInit(x, y), dataTransfer: dt }));
+  drag('dragenter');
+  drag('dragover');
+  const accepted = !drag('drop');
+  return accepted
+    ? `Dropped ${names} on ${describeElement(el)}.`
+    : `Dropped ${names} on ${describeElement(el)}, but the page did not handle the drop. If this is not an upload area, find the file input or the upload button.`;
 }
 
 export function checkedState(el: Element): boolean | null {

@@ -59,10 +59,23 @@ export interface ToolPreflight {
   submitsForm?: boolean;
 }
 
+/** A file the user attached to a task. `data` is base64. */
+export interface FileAttachment {
+  name: string;
+  type: string;
+  size: number;
+  data: string;
+}
+
+/** Most bytes the user can attach to one task. */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
 export interface PageToolRequest {
   type: 'iaw.tool';
   name: string;
   args: Record<string, unknown>;
+  /** upload_file only: the attached files the call names. */
+  files?: FileAttachment[];
   preflight?: boolean;
   /** Ref prefix of the target frame's registry: "e" in the top frame, "f<frameId>.e" in subframes. */
   refPrefix?: string;

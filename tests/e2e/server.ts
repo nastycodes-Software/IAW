@@ -180,6 +180,15 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Collected: ${typed}; current page ${current}; tabs:\n${lastText.trim()}` };
   }
 
+  if (firstUser.includes('upload my cv')) {
+    if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
+    if (step === 1) return { calls: [{ name: 'upload_file', arguments: { ref: refOf(lastText, 'button', 'Choose file'), files: ['cv.txt'] } }] };
+    if (step === 2) return { calls: [{ name: 'upload_file', arguments: { ref: refOf(text(toolMsgs[0]), 'button', 'Drop files here'), files: ['notes.md'] } }] };
+    if (step === 3) return { calls: [{ name: 'read_text', arguments: {} }] };
+    const lines = lastText.split('\n').filter((l) => /^(Selected|Received):/.test(l.trim()));
+    return { text: `Upload status: ${lines.map((l) => l.trim()).join(' | ') || 'none'}` };
+  }
+
   if (firstUser.includes('second page')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) return { calls: [{ name: 'click', arguments: { ref: refOf(lastText, 'link', 'Go to page two') } }] };

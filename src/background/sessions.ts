@@ -23,6 +23,8 @@ import { secrets } from '../platform/secrets';
 import { history, type StoredSession } from '../platform/history';
 import { dailyAllowance } from '../platform/usage';
 import { TabToolHost, ensureContentScript, type TaskTabsState } from './tabTools';
+import type { FileAttachment } from '../shared/tools';
+import { acceptAttachments } from './attachments';
 
 const log = createLogger('sessions');
 
@@ -36,7 +38,10 @@ interface LiveSession {
   /** Set when the task was deleted: pending writes must not bring it back. */
   discarded?: boolean;
   agentSnapshot?: StoredSession['agent'];
+  /** Files the user attached to the task, by name. Kept in memory only, never in history. */
+  files?: Map<string, FileAttachment>;
 }
+
 
 interface Subscriber {
   port: chrome.runtime.Port;
@@ -191,7 +196,7 @@ export class SessionManager {
 
   // ---------- lifecycle ----------
 
-  async start(sub: Subscriber, instruction: string, context: InvocationContext | undefined, tabId: number | undefined, sessionId?: string) {
+  async start(sub: Subscriber, instruction: string, context: InvocationContext | undefined, tabId: number | undefined, sessionId?: string, files?: unknown) {
     const tid = sub.inTab ? sub.port.sender?.tab?.id : (tabId ?? sub.tabId);
     if (sub.inTab && sessionId && this.sessions.get(sessionId)?.state.tabId !== tid) sessionId = undefined;
     if (!instruction.trim()) return;
@@ -206,6 +211,12 @@ export class SessionManager {
       return;
     }
     const workTab = live?.state.tabId ?? tid!;
+    const taskFiles = live?.files ?? new Map<string, FileAttachment>();
+    const attached = acceptAttachments(taskFiles, files);
+    if (attached.error) {
+      this.send(sub.port, { type: 'error', message: attached.error });
+      return;
+    }
 
     if (!live) {
       const state = createSessionState({ id: newId('s_'), title: titleFrom(instruction), tabId: workTab, url: context?.url ?? '', createdAt: Date.now(), providerName: '', model: '' });
@@ -215,6 +226,8 @@ export class SessionManager {
       // Follow-up from another tab: continue the conversation there.
       this.applyEvent(live, { type: 'meta', patch: { tabId: workTab } });
     }
+    live.files = taskFiles;
+    if (attached.added.length) context = { ...(context ?? { url: '', title: '' }), files: attached.added.map(({ name, type, size }) => ({ name, type, size })) };
     this.setTabSession(workTab, live.state.id);
     if (!sub.sessionId) sub.tabId = workTab;
     this.broadcast(live, { type: 'snapshot', session: live.state });
@@ -366,6 +379,7 @@ export class SessionManager {
     live.tools = new TabToolHost(tabId, {
       title: live.state.title,
       restore: await loadTaskTabs(sessionId),
+      attachment: (name) => live.files?.get(name),
       onTabsChanged: (state) => {
         // The side panel of every task tab shows this task.
         const ids = new Set(state.tabs.map((t) => t.id));

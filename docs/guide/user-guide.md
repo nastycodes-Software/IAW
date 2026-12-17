@@ -24,6 +24,7 @@ The command bar opens next to the cursor and captures context:
 
 - **Target:** the element under the cursor, shown as a chip. Click ⌖ to pick a different element, or remove the chip.
 - **Selection:** text you had selected is attached.
+- **Files:** click the paperclip to attach files for the task (see [Uploading files](#uploading-files)).
 - **Quick actions:** context-aware shortcuts — *Explain*, *Summarize*, *Translate*, *Improve* for a selection; *Summarize page*, *Find on page*, *What can I do here?* for the page; *Explain this*, *Use this* for a target element.
 
 Press <kbd>↵</kbd> to run. Press <kbd>Esc</kbd> to close the bar; a running task keeps running. Drag the bar by its handle if it covers something.
@@ -39,6 +40,14 @@ The side panel shows the task for the current tab:
 - **Follow-ups:** ask more questions in the same session; the context is kept.
 - **History:** earlier sessions, stored locally. Open one to read it or continue it.
 - **Provider switcher:** change the provider or model for the next run.
+
+### Uploading files
+
+IAW can upload files to a page, for example a CV to an application form, but only files you attach yourself. Click the paperclip next to the input field in the workspace or the command bar, or drop files on the input field in the workspace. The files appear as chips; remove one with ×. When you send the message, IAW tells the AI their names, types and sizes, never their contents. The AI can then put them into a file field or drop them on an upload area of the page.
+
+- Every upload asks for approval (category *Sending messages*), unless you turned that category off, work autonomously, or chose *Always allow* for the site.
+- IAW never opens a file dialog itself, and it cannot read files from your computer that you did not attach.
+- Attachments are limited to 25 MB per task. They are kept in memory for the task and are not stored in the history. If the browser stops IAW's background in the meantime, attach them again.
 
 ### Tasks in several tabs
 

@@ -2,7 +2,7 @@ import { t } from '../shared/i18n';
 import type { RiskAssessment, RiskLevel } from '../shared/session';
 import { RISK_CATEGORY_LABELS, type ApprovalKey, type Autonomy, type RiskCategory, type SiteApproval } from '../shared/settings';
 import type { ElementFacts, ToolPreflight } from '../shared/tools';
-import { ACTION_TOOLS, NAVIGATION_TOOLS } from './toolDefs';
+import { ACTION_TOOLS, NAVIGATION_TOOLS, fileNames } from './toolDefs';
 
 /**
  * Permission policy. Classifies a proposed tool call using facts collected
@@ -96,6 +96,9 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
     }
     return { level, categories: [...categories], reasons };
   }
+
+  // Uploading sends the user's files to the site, whatever the element says.
+  if (tool === 'upload_file') add('send', t('Uploads {files} to the page', { files: fileNames(args.files) }));
 
   if (!f) return { level, categories: [...categories], reasons };
 

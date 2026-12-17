@@ -27,6 +27,14 @@ export interface InvocationContext {
   selection?: string;
   /** Element ref (resolvable by the page tools) and a human description. */
   target?: { ref: string; description: string };
+  /** Files the user attached with this message (the content stays in the background). */
+  files?: AttachedFile[];
+}
+
+export interface AttachedFile {
+  name: string;
+  type: string;
+  size: number;
 }
 
 export type TimelineItem =

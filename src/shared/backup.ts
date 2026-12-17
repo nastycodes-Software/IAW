@@ -230,7 +230,10 @@ export function transcriptMarkdown(s: SessionState): string {
   lines.push('', `## ${t('Transcript')}`);
   for (const i of s.timeline) {
     lines.push('');
-    if (i.kind === 'user') lines.push(`### ${t('You')} · ${when(i.at)}`, '', quote(i.text));
+    if (i.kind === 'user') {
+      lines.push(`### ${t('You')} · ${when(i.at)}`, '', quote(i.text));
+      if (i.context?.files?.length) lines.push('', t('Attached: {files}', { files: i.context.files.map((f) => f.name).join(', ') }));
+    }
     else if (i.kind === 'assistant') lines.push(`### IAW · ${when(i.at)}`, '', quote(i.text));
     else if (i.kind === 'notice') lines.push(`**${i.level === 'info' ? t('Note') : i.level === 'warn' ? t('Warning') : t('Error')}:** ${i.text.replace(/\n/g, ' ')}`);
     else {

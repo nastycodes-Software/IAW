@@ -7,7 +7,8 @@ import { formatHotkey, type Settings } from '../shared/settings';
 import { updateSettings } from '../platform/settingsStore';
 import { Badge, Button, IconButton, Kbd, Select, cx } from '../ui/components';
 import { useSessionClient } from '../ui/hooks';
-import { IconArrowUp, IconBack, IconDownload, IconGlobe, IconHistory, IconPlus, IconSettings, IconSpark, IconTrash, IawMark } from '../ui/icons';
+import { IconArrowUp, IconBack, IconDownload, IconGlobe, IconHistory, IconPaperclip, IconPlus, IconSettings, IconSpark, IconTrash, IawMark } from '../ui/icons';
+import { AttachmentChips, useAttachments } from '../ui/attachments';
 import { PageRoot } from '../ui/page';
 import { downloadText } from '../ui/files';
 import { backupFileName, transcriptMarkdown } from '../shared/backup';
@@ -158,6 +159,7 @@ function Workspace({ settings }: { settings: Settings }) {
   const [viewSession, setViewSession] = useState<string | null>(params.get('session'));
   const [showHistory, setShowHistory] = useState(false);
   const [text, setText] = useState('');
+  const attachments = useAttachments();
   const timelineRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -184,8 +186,10 @@ function Workspace({ settings }: { settings: Settings }) {
       tabId: tab?.id ?? tabId ?? undefined,
       context: tab?.url ? { url: tab.url, title: tab.title ?? '' } : undefined,
       ...(session ? { sessionId: session.id } : {}),
+      ...(attachments.files.length ? { files: attachments.files } : {}),
     });
     setText('');
+    attachments.clear();
     if (viewSession) setViewSession(null);
   };
 
@@ -280,7 +284,22 @@ function Workspace({ settings }: { settings: Settings }) {
                 )}
               </div>
             )}
-            <div className={cx('rounded-lg border border-line bg-surface transition-colors focus-within:border-accent/60', busy && 'opacity-70')}>
+            <div
+              className={cx('rounded-lg border border-line bg-surface transition-colors focus-within:border-accent/60', busy && 'opacity-70')}
+              onDragOver={(e) => {
+                if (!busy && e.dataTransfer.types.includes('Files')) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                if (busy || !e.dataTransfer.files.length) return;
+                e.preventDefault();
+                attachments.add([...e.dataTransfer.files]);
+              }}
+            >
+              {attachments.files.length > 0 && (
+                <div className="flex flex-wrap gap-1 px-2 pt-2">
+                  <AttachmentChips files={attachments.files} onRemove={attachments.remove} />
+                </div>
+              )}
               <textarea
                 ref={inputRef}
                 value={text}
@@ -307,8 +326,11 @@ function Workspace({ settings }: { settings: Settings }) {
                     </option>
                   ))}
                 </Select>
-                {client.error && <span className="truncate text-xs text-danger">{client.error}</span>}
-                <IconButton label={t('Run')} variant="primary" className="ml-auto" disabled={!text.trim() || busy || !provider} onClick={submit}>
+                {(attachments.error ?? client.error) && <span className="truncate text-xs text-danger">{attachments.error ?? client.error}</span>}
+                <IconButton label={t('Attach files')} className="ml-auto" disabled={busy} onClick={attachments.pick}>
+                  <IconPaperclip size={15} />
+                </IconButton>
+                <IconButton label={t('Run')} variant="primary" disabled={!text.trim() || busy || !provider} onClick={submit}>
                   <IconArrowUp size={15} />
                 </IconButton>
               </div>

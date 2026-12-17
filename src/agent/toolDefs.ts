@@ -81,6 +81,16 @@ export const PAGE_TOOLS: ToolSpec[] = [
     parameters: { type: 'object', properties: { ref, checked: { type: 'boolean' } }, required: ['ref', 'checked'] },
   },
   {
+    name: 'upload_file',
+    description:
+      'Put files the user attached to this task into a file input or a drop zone (the element itself, its label or button, or an area that accepts dropped files). Only attached files can be uploaded; refer to them by their names. Never click file inputs or "Browse" buttons – they open a dialog only the user can answer.',
+    parameters: {
+      type: 'object',
+      properties: { ref, files: { type: 'array', items: { type: 'string' }, description: 'Names of attached files, as listed in the user\'s message.' } },
+      required: ['ref', 'files'],
+    },
+  },
+  {
     name: 'hover',
     description: 'Move the pointer over an element (reveals menus/tooltips).',
     parameters: { type: 'object', properties: { ref }, required: ['ref'] },
@@ -181,11 +191,13 @@ export const AGENT_TOOLS: ToolSpec[] = [
 ];
 
 /** Tools that change page or browser state (need verification and permission checks). */
-export const ACTION_TOOLS = new Set(['click', 'type_text', 'press_key', 'select_option', 'set_checked', 'navigate', 'go_back', 'open_tab']);
+export const ACTION_TOOLS = new Set(['click', 'type_text', 'press_key', 'select_option', 'set_checked', 'upload_file', 'navigate', 'go_back', 'open_tab']);
 /** Tools that load a URL the model chose (validated and classified like navigation). */
 export const NAVIGATION_TOOLS = new Set(['navigate', 'open_tab']);
 /** Tools whose result is a page observation that goes stale. */
 export const OBSERVATION_TOOLS = new Set(['get_page', 'find', 'read_text', 'screenshot']);
+
+export const fileNames = (v: unknown): string => (Array.isArray(v) ? v.filter((f): f is string => typeof f === 'string').join(', ') : '');
 
 const SCROLL_DIRECTIONS: Record<string, string> = { up: msg('up'), down: msg('down'), top: msg('to the top'), bottom: msg('to the bottom') };
 
@@ -213,6 +225,8 @@ export function toolTitle(name: string, args: Record<string, unknown>, target?: 
       return args.checked ? t('Check {target}', { target: el }) : t('Uncheck {target}', { target: el });
     case 'hover':
       return t('Hover {target}', { target: el });
+    case 'upload_file':
+      return t('Upload {files} to {target}', { files: clip(fileNames(args.files)), target: el });
     case 'scroll':
       return args.direction ? t('Scroll {direction}', { direction: t(SCROLL_DIRECTIONS[s(args.direction)] ?? s(args.direction)) }) : t('Scroll to {target}', { target: el });
     case 'wait_for':

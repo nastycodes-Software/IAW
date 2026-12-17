@@ -1,5 +1,5 @@
 import type { InvocationContext, SessionEvent, SessionState, SessionSummary } from './session';
-import type { FramePointRequest, PageToolRequest, RepostFrameTokensRequest, TrustedAction } from './tools';
+import type { FileAttachment, FramePointRequest, PageToolRequest, RepostFrameTokensRequest, TrustedAction } from './tools';
 
 export const SESSION_PORT = 'iaw.session';
 
@@ -7,7 +7,7 @@ export const SESSION_PORT = 'iaw.session';
 export type ClientMessage =
   | { type: 'subscribe'; sessionId: string }
   | { type: 'subscribeTab'; tabId?: number }
-  | { type: 'start'; instruction: string; context?: InvocationContext; sessionId?: string; tabId?: number }
+  | { type: 'start'; instruction: string; context?: InvocationContext; sessionId?: string; tabId?: number; files?: FileAttachment[] }
   | { type: 'control'; sessionId: string; action: 'pause' | 'resume' | 'cancel' | 'retry' }
   | { type: 'confirm'; sessionId: string; requestId: string; approved: boolean; remember?: boolean }
   | { type: 'newSession'; tabId?: number }

@@ -2,7 +2,7 @@ import { t, tn } from '../shared/i18n';
 import type { ToolHost } from '../agent/runtime';
 import { ACTION_TOOLS } from '../agent/toolDefs';
 import type { ContentRequest } from '../shared/messages';
-import type { FramePointResponse, FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
+import type { FileAttachment, FramePointResponse, FrameSlot, PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import { createLogger } from '../shared/logger';
 import { loadSettings } from '../platform/settingsStore';
 import { labelFrameMatches, originOf, parseTabKey, refPrefixFor, spliceFrames, targetFrame, targetTab } from './frames';
@@ -18,7 +18,7 @@ const MAX_FRAMES = 10;
 const FRAME_BUDGET = 16_000;
 const MAX_FIND_MATCHES = 25;
 /** Page tools that may ask for trusted input while they run. */
-const INPUT_TOOLS = new Set(['click', 'hover', 'type_text', 'press_key', 'set_checked']);
+const INPUT_TOOLS = new Set(['click', 'hover', 'type_text', 'press_key', 'set_checked', 'select_option']);
 
 export function isScriptableUrl(url: string | undefined): boolean {
   return !!url && /^https?:\/\//i.test(url) && !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(url);
@@ -215,6 +215,8 @@ export interface TabToolHostOptions {
   restore?: TaskTabsState;
   /** Called whenever the task's tabs change. */
   onTabsChanged?: (state: TaskTabsState) => void;
+  /** A file the user attached to the task, by name. */
+  attachment?: (name: string) => FileAttachment | undefined;
 }
 
 const BROWSER_ONLY = new Set(['navigate', 'go_back', 'screenshot', 'find', 'open_tab', 'list_tabs', 'switch_tab', 'close_tab']);
@@ -285,7 +287,7 @@ export class TabToolHost implements ToolHost {
    * Runs a page tool in the frame that owns its target and follows
    * delegations (the target was an iframe, or focus is inside one).
    */
-  private async callPage(tab: TaskTab, name: string, args: Record<string, unknown>, frameId: number, opts: { preflight?: boolean; maxChars?: number; timeoutMs?: number } = {}) {
+  private async callPage(tab: TaskTab, name: string, args: Record<string, unknown>, frameId: number, opts: { preflight?: boolean; maxChars?: number; timeoutMs?: number; files?: FileAttachment[] } = {}) {
     for (let hop = 0; hop <= MAX_FRAME_DEPTH; hop++) {
       const parent = frameId;
       try {
@@ -295,7 +297,7 @@ export class TabToolHost implements ToolHost {
         throw err;
       }
       const embedded = name === 'get_page' && frameId !== 0 ? { maxChars: opts.maxChars ?? 14_000 } : undefined;
-      const res = await sendToPage(tab.id, { type: 'iaw.tool', name, args, preflight: opts.preflight, refPrefix: refPrefixFor(frameId, tab.key), embedded }, frameId, opts.timeoutMs);
+      const res = await sendToPage(tab.id, { type: 'iaw.tool', name, args, preflight: opts.preflight, refPrefix: refPrefixFor(frameId, tab.key), embedded, files: opts.files }, frameId, opts.timeoutMs);
       if (!res) throw new Error('The page did not answer.');
       if (!res.ok) throw new Error(res.error);
       if ('delegate' in res) {
@@ -387,6 +389,20 @@ export class TabToolHost implements ToolHost {
     if (lines.length === 0) return res.result;
     const shown = lines.slice(0, MAX_FIND_MATCHES);
     return { ok: true, output: shown.join('\n'), summary: tn(shown.length, '{n} match', '{n} matches') };
+  }
+
+  /** The attached files an upload_file call names. */
+  private attachedFiles(names: unknown): FileAttachment[] {
+    const wanted = Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [];
+    if (!wanted.length) throw new ToolInputError('Missing "files": name at least one file the user attached.');
+    const found = wanted.map((n) => this.opts.attachment?.(n));
+    const missing = wanted.filter((_, i) => !found[i]);
+    if (missing.length) {
+      throw new ToolInputError(
+        `Not attached to this task: ${missing.map((n) => `“${n}”`).join(', ')}. Only files the user attached can be uploaded (attachments are kept until the browser stops IAW's background; then the user must attach them again).`,
+      );
+    }
+    return found as FileAttachment[];
   }
 
   // ---------- tabs ----------
@@ -535,7 +551,8 @@ export class TabToolHost implements ToolHost {
     try {
       if (name === 'get_page') return await this.getPage(tab, args);
       if (name === 'find') return await this.find(tab, args);
-      const call = () => this.callPage(tab, name, args, startFrame);
+      const files = name === 'upload_file' ? this.attachedFiles(args.files) : undefined;
+      const call = () => this.callPage(tab, name, args, startFrame, { files });
       const { res, frameId } = INPUT_TOOLS.has(name) ? await trustedInput.run(tab.id, call) : await call();
       if (!('result' in res)) throw new Error('Unexpected response from page.');
       const result = res.result;

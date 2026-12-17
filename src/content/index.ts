@@ -155,7 +155,7 @@ import { handleToolRequest } from './tools';
           embedded: msg.embedded,
           trustedInput: settings.agent.trustedInput ? requestTrustedInput : undefined,
         };
-        void handleToolRequest(env, msg.name, msg.args ?? {}, msg.preflight === true).then(sendResponse);
+        void handleToolRequest(env, msg.name, msg.args ?? {}, msg.preflight === true, msg.files).then(sendResponse);
         return true;
       }
       case 'iaw.framePoint':

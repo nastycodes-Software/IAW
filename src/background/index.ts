@@ -173,7 +173,7 @@ chrome.runtime.onConnect.addListener((port) => {
         void sessions.subscribeTab(sub, msg.tabId);
         break;
       case 'start':
-        void sessions.start(sub, msg.instruction, msg.context, msg.tabId, msg.sessionId);
+        void sessions.start(sub, msg.instruction, msg.context, msg.tabId, msg.sessionId, msg.files);
         break;
       case 'control':
         if (sessions.canAccess(sub, msg.sessionId)) sessions.control(msg.sessionId, msg.action);

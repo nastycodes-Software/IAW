@@ -7,7 +7,8 @@ import { formatHotkey } from '../shared/settings';
 import { msg, resolveLocale, setLocale, t } from '../shared/i18n';
 import { Badge, IconButton, Kbd, cx } from '../ui/components';
 import { useSessionClient, useThemeAttrs } from '../ui/hooks';
-import { IconArrowUp, IconCrosshair, IconPanel, IconPlus, IconPointer, IconSettings, IconSpark, IconText, IconX } from '../ui/icons';
+import { IconArrowUp, IconCrosshair, IconPanel, IconPaperclip, IconPlus, IconPointer, IconSettings, IconSpark, IconText, IconX } from '../ui/icons';
+import { AttachmentChips, useAttachments } from '../ui/attachments';
 import { ConfirmationCard, PlanView, StatusBar, Timeline } from '../ui/timeline';
 import { placePanel, type Placement } from './position';
 
@@ -69,6 +70,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
   const { session } = client;
 
   const [text, setText] = useState('');
+  const attachments = useAttachments();
   const [target, setTarget] = useState<TargetInfo | undefined>();
   const [selection, setSelection] = useState<string | undefined>();
   const [picking, setPicking] = useState(false);
@@ -173,14 +175,21 @@ export function Overlay({ bridge, request, onClose }: Props) {
         ...(selection ? { selection } : {}),
       };
       const followUp = taskVisible && session && !busy ? session.id : undefined;
-      const msg: ClientMessage = { type: 'start', instruction: value, context, ...(followUp ? { sessionId: followUp } : {}) };
+      const msg: ClientMessage = {
+        type: 'start',
+        instruction: value,
+        context,
+        ...(followUp ? { sessionId: followUp } : {}),
+        ...(attachments.files.length ? { files: attachments.files } : {}),
+      };
       client.send(msg);
       setText('');
+      attachments.clear();
       setShowTask(true);
       setTarget(undefined);
       setSelection(undefined);
     },
-    [client, target, selection, taskVisible, session, busy],
+    [client, target, selection, taskVisible, session, busy, attachments],
   );
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -289,8 +298,9 @@ export function Overlay({ bridge, request, onClose }: Props) {
         )}
 
         <div className={cx('flex flex-col gap-2 p-2.5', taskVisible && 'border-t border-line bg-surface-2/40')}>
-          {(target || selection) && (
+          {(target || selection || attachments.files.length > 0) && (
             <div className="flex flex-wrap gap-1.5 px-1">
+              <AttachmentChips files={attachments.files} onRemove={attachments.remove} />
               {target && (
                 <Badge tone="accent" className="max-w-full">
                   <IconPointer size={11} />
@@ -328,6 +338,9 @@ export function Overlay({ bridge, request, onClose }: Props) {
             <IconButton label={t('Pick an element')} size="sm" onClick={() => setPicking(true)} disabled={busy}>
               <IconCrosshair size={15} />
             </IconButton>
+            <IconButton label={t('Attach files')} size="sm" onClick={attachments.pick} disabled={busy}>
+              <IconPaperclip size={15} />
+            </IconButton>
             <IconButton label={t('Run')} size="sm" variant="primary" disabled={!text.trim() || busy} onClick={() => submit(text)}>
               <IconArrowUp size={15} />
             </IconButton>
@@ -346,7 +359,7 @@ export function Overlay({ bridge, request, onClose }: Props) {
               ))}
             </div>
           )}
-          {client.error && <div className="px-1 text-xs text-danger">{client.error}</div>}
+          {(attachments.error ?? client.error) && <div className="px-1 text-xs text-danger">{attachments.error ?? client.error}</div>}
           <div className="flex items-center gap-2 px-1 text-2xs text-subtle">
             {provider ? (
               <span className="truncate">

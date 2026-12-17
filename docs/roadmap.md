@@ -32,6 +32,7 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 | Iframes: nested outlines, frame refs, cross-frame `find`, delegation, same- and cross-origin | ✅ | `agent.spec.ts`, `dom-tools.spec.ts`, `frames.test.ts` |
 | Screenshots for vision models | 🟡 | Implemented; not exercised with a live vision model |
 | Opt-in trusted input via `chrome.debugger` (click, hover, typing, keys, cross-origin iframes) and fallback | ✅ | `trusted-input.spec.ts`, `trustedInput.test.ts` |
+| File uploads from files the user attached (file inputs, hidden inputs behind buttons, drop zones), with approval | ✅ | `upload.spec.ts`, `uploads.test.ts` |
 
 ### Safety
 
@@ -63,12 +64,11 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 - **Synthetic input.** By default, events have `isTrusted = false`, and a few sites ignore them. Trusted input (opt-in) avoids this, except for native `<select>` choices, and types text without per-character key events.
 - **Native dialogs.** `alert` / `confirm` block page tools until the user closes them.
 - **Scope.** One active task per tab. A task works in at most 8 tabs of one window, and background tabs cannot be captured as screenshots.
-- **Files.** No uploads or downloads.
+- **Files.** Uploads work with files the user attached, through file inputs and drop zones, but not with uploaders that only use `showOpenFilePicker()` or paste. Downloads that a page starts go to the browser's normal download handling; IAW does not read downloaded files.
 
 ## Next
 
 | # | Item | Why |
 | --- | --- | --- |
 | 1 | Live verification with Anthropic and OpenAI keys (wire format, prompt caching, vision) | The 🟡 rows above are unit-tested only |
-| 2 | File uploads (`<input type=file>`) from files the user picks | Common in forms; today the user has to do it by hand |
-| 3 | More interface languages | The dictionary format and the completeness test are in place; each language is one file |
+| 2 | More interface languages | The dictionary format and the completeness test are in place; each language is one file |

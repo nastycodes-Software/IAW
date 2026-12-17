@@ -18,5 +18,6 @@ An ADR captures a significant decision that is hard to reverse: its context, the
 | [0012](0012-cache-friendly-context-and-token-budgets.md) | Keep the prompt prefix stable for caching, and budget tokens per provider | Accepted |
 | [0013](0013-remembered-site-approvals-and-audit-log.md) | Remember approvals per site and category, and log every permission decision | Accepted |
 | [0014](0014-gettext-style-ui-localisation.md) | Localise the interface with English source strings as keys | Accepted |
+| [0015](0015-uploads-only-from-user-attachments.md) | Upload only files the user attached to the task | Accepted |
 
 New ADRs start from the [template](template.md). Number them sequentially.

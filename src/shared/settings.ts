@@ -19,7 +19,7 @@ export type RiskCategory = (typeof RISK_CATEGORIES)[number];
 /** English source strings: show them with riskLabel(), riskShortLabel() and riskDescription(). */
 export const RISK_CATEGORY_LABELS: Record<RiskCategory, { label: string; short: string; description: string; locked?: boolean }> = {
   submit: { label: msg('Submitting forms'), short: msg('Submitting'), description: msg('Pressing submit buttons or Enter in forms.') },
-  send: { label: msg('Sending messages'), short: msg('Sending'), description: msg('Emails, chat messages, comments, posts and invitations.') },
+  send: { label: msg('Sending messages'), short: msg('Sending'), description: msg('Emails, chat messages, comments, posts, invitations and file uploads.') },
   purchase: { label: msg('Purchases'), short: msg('Purchases'), description: msg('Checkout, ordering, subscribing, booking.'), locked: true },
   payment: { label: msg('Payments & financial data'), short: msg('Payments'), description: msg('Payment forms, transfers, card or bank fields.'), locked: true },
   delete: { label: msg('Deleting data'), short: msg('Deleting'), description: msg('Delete, remove, discard, unsubscribe and similar.') },

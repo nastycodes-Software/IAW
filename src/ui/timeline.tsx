@@ -28,9 +28,11 @@ import {
   IconText,
   IconToggle,
   IconType,
+  IconUpload,
   IconX,
 } from './icons';
 import { useElapsed } from './hooks';
+import { AttachmentChips } from './attachments';
 import { Markdown } from './markdown';
 
 const TOOL_ICONS: Record<string, ComponentType<{ size?: number; className?: string }>> = {
@@ -43,6 +45,7 @@ const TOOL_ICONS: Record<string, ComponentType<{ size?: number; className?: stri
   select_option: IconList,
   set_checked: IconToggle,
   hover: IconHand,
+  upload_file: IconUpload,
   scroll: IconScroll,
   wait_for: IconClock,
   get_selection: IconText,
@@ -152,8 +155,9 @@ function TimelineEntry({ item, compact, isLastAssistant }: { item: TimelineItem;
         <div className="flex justify-end">
           <div className="max-w-[88%] rounded-lg rounded-br-sm bg-accent/10 px-3 py-2 text-sm text-fg">
             <div className="whitespace-pre-wrap break-words">{item.text}</div>
-            {(item.context?.target || item.context?.selection) && (
+            {(item.context?.target || item.context?.selection || item.context?.files?.length) && (
               <div className="mt-1.5 flex flex-wrap gap-1">
+                <AttachmentChips files={item.context.files ?? []} />
                 {item.context.target && (
                   <Badge tone="accent">
                     <IconPointer size={10} />
