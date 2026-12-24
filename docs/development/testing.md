@@ -41,7 +41,7 @@ Each test starts a fresh persistent browser profile, loads `dist/` as an extensi
 
 | Variable | Effect |
 | --- | --- |
-| `IAW_OLLAMA_MODEL=qwen3:8b` | Runs `live-ollama.spec.ts`: connection, page Q&A, a full form task with approval, against a real Ollama model |
+| `IAW_OLLAMA_MODEL=qwen3:8b` | Runs `live-ollama.spec.ts` against a real Ollama model: connection, page Q&A and a full form task with approval, the last two with native and with prompted tools |
 | `IAW_OLLAMA_URL` | Ollama base URL (default `http://localhost:11434`) |
 | `IAW_REAL_SITES=1` | Snapshot size and quality on live websites (Wikipedia, GitHub) |
 | `SHOTS_DIR=<dir>` | Captures overlay, workspace and settings screenshots in light and dark themes |

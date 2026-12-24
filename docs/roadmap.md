@@ -1,6 +1,6 @@
 # Roadmap & status
 
-_Last updated: 2026-12-17 · Version 0.1.0_
+_Last updated: 2026-12-24 · Version 0.1.0_
 
 **Status legend:** ✅ verified by a named automated test · 🟡 implemented, not verified against the live service · ⬜ planned
 
@@ -51,12 +51,12 @@ _Last updated: 2026-12-17 · Version 0.1.0_
 
 | Provider | Status | Evidence |
 | --- | --- | --- |
-| Ollama (`qwen3:8b`, native tools) | ✅ | `live-ollama.spec.ts`: page Q&A and a five-step form task with approval, run on 2026-12-15 |
+| Ollama (`qwen3:8b`, native tools) | ✅ | `live-ollama.spec.ts`: connection test, page Q&A and a five-step form task with approval, run on 2026-12-24 |
 | OpenAI-compatible (streaming, native tools) | ✅ | Mock server in `agent.spec.ts` |
 | Local endpoints with strict CORS | ✅ | `agent.spec.ts` (Origin stripping, with a negative control) |
 | Prompt caching (Anthropic breakpoints, OpenAI cache key, cache-stable context) | 🟡 | Wire format and stable prefix unit-tested (`providers.test.ts`, `agent.test.ts`); not measured against the live APIs |
 | Token budgets per task and per day, per provider | ✅ | `agent.spec.ts`, `agent.test.ts`, `usage.test.ts` |
-| Prompted tools and automatic fallback | ✅ | `providers.test.ts` (unit); 🟡 not tried with a live model |
+| Prompted tools and automatic fallback | ✅ | Prompted tools: `live-ollama.spec.ts` (`qwen3:8b`, page Q&A and the form task, run on 2026-12-24); fallback: `providers.test.ts` (unit) |
 | Anthropic | 🟡 | Wire format unit-tested; no live API key was available |
 | OpenAI | 🟡 | Wire format unit-tested; no live API key was available |
 | LM Studio | 🟡 | Uses the tested OpenAI-compatible adapter; no live server was available |

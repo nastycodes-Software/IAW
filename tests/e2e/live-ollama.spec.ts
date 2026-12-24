@@ -9,9 +9,9 @@ const BASE = process.env.IAW_OLLAMA_URL ?? 'http://localhost:11434';
 test.skip(!MODEL, 'set IAW_OLLAMA_MODEL to run against a local Ollama model');
 test.setTimeout(240_000);
 
-async function configureOllama(sw: Worker) {
+async function configureOllama(sw: Worker, toolCalling: 'auto' | 'off' = 'auto') {
   await sw.evaluate(
-    async ({ baseUrl, model }) => {
+    async ({ baseUrl, model, toolCalling }) => {
       await chrome.storage.local.set({
         settings: {
           providers: [
@@ -22,7 +22,7 @@ async function configureOllama(sw: Worker) {
               baseUrl,
               defaultModel: model,
               params: {},
-              overrides: { streaming: 'auto', toolCalling: 'auto', vision: 'off' },
+              overrides: { streaming: 'auto', toolCalling, vision: 'off' },
               headers: {},
               hasApiKey: false,
             },
@@ -32,7 +32,7 @@ async function configureOllama(sw: Worker) {
         },
       });
     },
-    { baseUrl: BASE, model: MODEL! },
+    { baseUrl: BASE, model: MODEL!, toolCalling },
   );
 }
 
@@ -84,46 +84,52 @@ test('the model still sees a tool call it commented on', async () => {
   expect(reply).toContain('e4711');
 });
 
-test('reads a page and answers from it', async ({ context, sw, server, extensionId }) => {
-  await configureOllama(sw);
-  const page = await context.newPage();
-  await page.goto(`${server.url}/form.html`);
-  const ws = await run(page, extensionId, await tabIdOf(sw, page), 'What is the main heading of this page? Answer with just the heading text.');
-  await expect(ws.getByText('Done', { exact: true })).toBeVisible({ timeout: 180_000 });
-  await dump(ws, 'read task');
-  await expect(ws.getByText(/Create your account/).last()).toBeVisible();
-});
+// "off" describes the tools in the prompt and parses <tool_call> blocks from the reply.
+for (const [mode, toolCalling] of [
+  ['native tools', 'auto'],
+  ['prompted tools', 'off'],
+] as const) {
+  test(`reads a page and answers from it (${mode})`, async ({ context, sw, server, extensionId }) => {
+    await configureOllama(sw, toolCalling);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const ws = await run(page, extensionId, await tabIdOf(sw, page), 'What is the main heading of this page? Answer with just the heading text.');
+    await expect(ws.getByText('Done', { exact: true })).toBeVisible({ timeout: 180_000 });
+    await dump(ws, `read task (${mode})`);
+    await expect(ws.getByText(/Create your account/).last()).toBeVisible();
+  });
 
-test('fills and submits a form with approval', async ({ context, sw, server, extensionId }) => {
-  await configureOllama(sw);
-  const page = await context.newPage();
-  await page.goto(`${server.url}/form.html`);
-  const ws = await run(
-    page,
-    extensionId,
-    await tabIdOf(sw, page),
-    'Sign up with name "Ada Lovelace", email ada@example.com, country Germany, and subscribe to the newsletter. Then submit the form.',
-  );
-  const approve = ws.getByRole('button', { name: 'Approve' });
-  const done = ws.getByText('Done', { exact: true });
-  await page.evaluate(() => {
-    const w = window as unknown as { __submits: number };
-    w.__submits = 0;
-    document.addEventListener('submit', () => w.__submits++, true);
+  test(`fills and submits a form with approval (${mode})`, async ({ context, sw, server, extensionId }) => {
+    await configureOllama(sw, toolCalling);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const ws = await run(
+      page,
+      extensionId,
+      await tabIdOf(sw, page),
+      'Sign up with name "Ada Lovelace", email ada@example.com, country Germany, and subscribe to the newsletter. Then submit the form.',
+    );
+    const approve = ws.getByRole('button', { name: 'Approve' });
+    const done = ws.getByText('Done', { exact: true });
+    await page.evaluate(() => {
+      const w = window as unknown as { __submits: number };
+      w.__submits = 0;
+      document.addEventListener('submit', () => w.__submits++, true);
+    });
+    // Approve every consequential step until the task finishes.
+    const deadline = Date.now() + 200_000;
+    while (Date.now() < deadline && !(await done.isVisible())) {
+      if (await approve.isVisible()) await approve.click();
+      await ws.waitForTimeout(500);
+    }
+    await dump(ws, `form task (${mode})`);
+    expect(await page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toEqual({
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      country: 'de',
+      news: true,
+    });
+    // Sent once, complete – not after every field.
+    expect(await page.evaluate(() => (window as unknown as { __submits: number }).__submits)).toBe(1);
   });
-  // Approve every consequential step until the task finishes.
-  const deadline = Date.now() + 200_000;
-  while (Date.now() < deadline && !(await done.isVisible())) {
-    if (await approve.isVisible()) await approve.click();
-    await ws.waitForTimeout(500);
-  }
-  await dump(ws, 'form task');
-  expect(await page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted)).toEqual({
-    name: 'Ada Lovelace',
-    email: 'ada@example.com',
-    country: 'de',
-    news: true,
-  });
-  // Sent once, complete – not after every field.
-  expect(await page.evaluate(() => (window as unknown as { __submits: number }).__submits)).toBe(1);
-});
+}
