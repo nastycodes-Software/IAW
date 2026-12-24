@@ -15,26 +15,49 @@ function isSearchForm(form: HTMLFormElement): boolean {
 
 const NOT_FILLABLE = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
 
+const visibleButtons = (form: HTMLFormElement) =>
+  [...form.elements].filter((c): c is HTMLButtonElement | HTMLInputElement => (c instanceof HTMLButtonElement || (c instanceof HTMLInputElement && ['submit', 'button'].includes(c.type))) && c.getClientRects().length > 0);
+
+const submitButton = (form: HTMLFormElement) => visibleButtons(form).find((b) => b.type === 'submit');
+
+function isOpenField(c: Element): c is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
+  if (!(c instanceof HTMLInputElement || c instanceof HTMLSelectElement || c instanceof HTMLTextAreaElement)) return false;
+  if (NOT_FILLABLE.has(c.type) || c.matches(':disabled') || c.getClientRects().length === 0) return false;
+  return c instanceof HTMLSelectElement || !c.readOnly;
+}
+
+/** The button that finishes the form around a field: its submit button, or its only button. */
+export function formButton(el: Element): Element | null {
+  const form = formOf(el);
+  if (!form) return null;
+  const buttons = visibleButtons(form);
+  return submitButton(form) ?? (buttons.length === 1 ? buttons[0]! : null);
+}
+
+/** Empty text fields and selects of the form a button belongs to (not for search forms). */
+export function emptyFieldsOf(button: Element): Element[] {
+  const form = formOf(button);
+  if (!form || isSearchForm(form) || !visibleButtons(form).includes(button as HTMLButtonElement)) return [];
+  return [...form.elements].filter((c) => isOpenField(c) && !(c instanceof HTMLInputElement && ['checkbox', 'radio'].includes(c.type)) && c.value === '');
+}
+
 /**
  * Why "type and submit" should not press Enter in this field yet: small models
  * ask for it on every field, which sent half-filled forms. Holds while the form
  * has other empty fields, or fields after this one. Search forms and forms
  * without a submit button are never held.
  */
-export function openFieldsBeforeSubmit(el: Element): { fields: string[]; submitter: string } | null {
+export function openFieldsBeforeSubmit(el: Element): { fields: string[] } | null {
   const form = formOf(el);
   if (!form || !enterSubmitsForm(el) || isSearchForm(form)) return null;
   const controls = [...form.elements];
-  const submitter = controls.find((c) => (c instanceof HTMLButtonElement || c instanceof HTMLInputElement) && c.type === 'submit' && c.getClientRects().length > 0);
-  if (!submitter) return null;
+  if (!submitButton(form)) return null;
   const open = controls.filter((c) => {
-    if (c === el || !(c instanceof HTMLInputElement || c instanceof HTMLSelectElement || c instanceof HTMLTextAreaElement)) return false;
-    if (NOT_FILLABLE.has(c.type) || c.matches(':disabled') || c.getClientRects().length === 0) return false;
-    if (!(c instanceof HTMLSelectElement) && c.readOnly) return false;
+    if (c === el || !isOpenField(c)) return false;
     const follows = (el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     return follows || c.value === '';
   });
-  return open.length ? { fields: open.map((c) => describeElement(c)), submitter: describeElement(submitter) } : null;
+  return open.length ? { fields: open.map((c) => describeElement(c)) } : null;
 }
 
 export function elementFacts(el: Element): ElementFacts {

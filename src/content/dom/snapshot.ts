@@ -71,6 +71,9 @@ function isInlineOnly(el: Element): boolean {
   return INLINE_TAGS.has(tag) && !(tag === 'a' && el.hasAttribute('href'));
 }
 
+/** Controls outside the viewport that a viewport outline still names (links are only counted). */
+const MAX_OFFSCREEN = 20;
+
 export interface SnapshotResult {
   text: string;
   interactiveCount: number;
@@ -89,7 +92,7 @@ export function snapshot(refs: RefRegistry, opts: SnapshotOptions = {}): Snapsho
   const viewport = snapshotOnce(refs, { ...opts, fullPage: false });
   return {
     ...viewport,
-    text: `[Large page: showing the visible viewport only. Scroll, use find, or read_text for the rest.]\n${viewport.text}`,
+    text: `[Large page: showing the visible viewport only. Use find to search the whole page for text or controls, or read_text for the rest.]\n${viewport.text}\n[End of the visible part. The page has much more text than this: before you say something is not on it, search for it with find.]`,
     frames: viewport.frames.map((f) => ({ ...f, line: f.line + 1 })),
   };
 }
@@ -102,6 +105,7 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
   let truncated = false;
   let interactiveCount = 0;
   let omittedOffscreen = 0;
+  const offscreenControls = new Map<string, Element>();
   const frames: FrameSlot[] = [];
   /** Names of recently emitted controls: label text repeating them is noise. */
   const recentNames: string[] = [];
@@ -133,6 +137,10 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
     if (interactive) {
       if (offscreen) {
         omittedOffscreen++;
+        // Unnamed here, a button further down reads as "this page has no such button".
+        const label = getAccessibleName(el, 80);
+        const key = `${role} "${label}"`;
+        if (label && role !== 'link' && role !== 'generic' && !offscreenControls.has(key)) offscreenControls.set(key, el);
         return;
       }
       interactiveCount++;
@@ -223,7 +231,9 @@ function snapshotOnce(refs: RefRegistry, opts: SnapshotOptions = {}): SnapshotRe
   else if (root) visitChildren(root, 0);
 
   if (truncated) lines.push(`[… outline truncated at ${maxChars} characters. Use find, read_text, scroll, or get_page with scope to see more.]`);
-  if (omittedOffscreen) lines.push(`[${omittedOffscreen} interactive elements outside the viewport omitted]`);
+  const named = [...offscreenControls].slice(0, MAX_OFFSCREEN);
+  if (named.length) lines.push('Controls outside the viewport (usable without scrolling):', ...named.map(([label, el]) => `[${refs.refFor(el)}] ${label}`));
+  if (omittedOffscreen > named.length) lines.push(`[${omittedOffscreen - named.length} more interactive elements outside the viewport – use find]`);
   refs.prune();
   return { text: lines.join('\n'), interactiveCount, truncated, frames };
 }

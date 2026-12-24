@@ -6,6 +6,8 @@ export interface ImageData {
 }
 
 export interface ToolResult {
+  /** Text was entered, but the button that submits or applies it has not been clicked. */
+  unfinished?: { field: string; button: string; ref: string };
   ok: boolean;
   /** Text returned to the model. Page-derived content is already marked as untrusted. */
   output: string;

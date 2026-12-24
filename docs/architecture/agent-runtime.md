@@ -17,7 +17,7 @@
    - **Execute.** The action runs, and its observed effect is returned ([DOM layer](dom-layer.md#effect-verification)).
 4. **Verify.** Results state what actually changed. The system prompt forbids claiming success without evidence, and results that report *no visible change* say so explicitly.
 
-The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit. A reply with neither text nor tool calls is not an answer: the model is asked again, and after three empty replies in a row the run fails and can be retried.
+The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit. A reply with neither text nor tool calls is not an answer: the model is asked again, and after three empty replies in a row the run fails and can be retried. Before accepting a final answer after actions, IAW holds the task against the work once: when text was entered whose form button was never clicked, or when the task has several instructions and the model made no plan. It does not ask after the user declined an action. The confirmed answer replaces the first one in the timeline. An action the user declined is refused without another prompt until their next message.
 
 ## Tools
 
