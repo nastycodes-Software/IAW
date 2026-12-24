@@ -289,7 +289,7 @@ export const ES: Record<string, string> = {
   "Temperature": "Temperatura",
   "Empty = provider default.": "Vacío = valor por defecto del proveedor.",
   "Max output tokens": "Tokens de salida máximos",
-  "Empty = default (4096 for Anthropic).": "Vacío = por defecto (4096 en Anthropic).",
+  "Empty = default (4096 for Anthropic and Ollama).": "Vacío = por defecto (4096 en Anthropic y Ollama).",
   "Context window (tokens)": "Ventana de contexto (tokens)",
   "How much the model can read at once. Empty = 16384 for Ollama (sent as num_ctx), otherwise the server's own setting. Larger needs more (V)RAM; below 8192 the agent loses track of the task.": "Cuánto puede leer el modelo de una vez. Vacío = 16384 en Ollama (enviado como num_ctx); si no, el ajuste del servidor. Más grande requiere más (V)RAM; por debajo de 8192 el agente pierde el hilo de la tarea.",
   "Token budget per task": "Presupuesto de tokens por tarea",

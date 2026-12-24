@@ -10,6 +10,12 @@ import { ProviderError } from './types';
  */
 export const OLLAMA_DEFAULT_CONTEXT = 16_384;
 
+/**
+ * Without num_predict, Ollama generates without end, even past the context
+ * window: a model caught in a repetition blocked the task until its time limit.
+ */
+export const OLLAMA_DEFAULT_MAX_TOKENS = 4096;
+
 /** Ollama answers 403 with an empty body when the request's Origin is not in OLLAMA_ORIGINS. */
 function originRejected(baseUrl: string): ProviderError {
   let host = baseUrl;
@@ -100,7 +106,7 @@ export class OllamaClient implements ModelClient {
     const streaming = this.capabilities.streaming;
     const options: Record<string, unknown> = {};
     if (req.temperature !== undefined) options.temperature = req.temperature;
-    if (req.maxTokens !== undefined) options.num_predict = req.maxTokens;
+    options.num_predict = req.maxTokens ?? OLLAMA_DEFAULT_MAX_TOKENS;
     options.num_ctx = req.contextWindow ?? OLLAMA_DEFAULT_CONTEXT;
     const body: Record<string, unknown> = {
       model: req.model,
