@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>The Harbour Chronicle</title>
+<style>body { font: 16px system-ui; margin: 40px; max-width: 720px; }</style></head>
+<body>
+  <main>
+    <h1>The Harbour Chronicle</h1>
+    <article id="article"></article>
+    <h2>Feedback</h2>
+    <p><button type="button" id="helpful">Mark as helpful</button></p>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    // About 45,000 characters: far more than one page outline or one read_text page holds.
+    const topics = ['fishing fleet', 'customs house', 'rope works', 'tide tables', 'ferry service', 'fish market', 'dry dock', 'signal mast'];
+    const article = document.getElementById('article');
+    for (let i = 1; i <= 60; i++) {
+      const h = document.createElement('h2');
+      h.textContent = `Chapter ${i}: The ${topics[i % topics.length]}`;
+      const p = document.createElement('p');
+      p.textContent = `In year ${1800 + i} the ${topics[i % topics.length]} was described at length by the harbour master. `.repeat(7);
+      // One fact, deep inside the page.
+      if (i === 47) p.textContent += 'The lighthouse keeper that winter was Marguerite Oduya, who kept the lamp burning for 212 nights.';
+      article.append(h, p);
+    }
+    document.getElementById('helpful').addEventListener('click', () => {
+      window.__helpful = (window.__helpful ?? 0) + 1;
+      document.getElementById('status').textContent = 'Thank you for your feedback.';
+    });
+  </script>
+</body></html>

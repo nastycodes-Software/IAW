@@ -52,6 +52,7 @@ _Last updated: 2026-12-24 · Version 0.1.0_
 | Provider | Status | Evidence |
 | --- | --- | --- |
 | Ollama (`qwen3:8b`, native tools) | ✅ | `live-ollama.spec.ts`: connection test, page Q&A and a five-step form task with approval, run on 2026-12-24 |
+| Harder tasks with `qwen3:8b` | 🟡 | `live-tasks.spec.ts`, three runs each on 2026-12-24: iframes, native dialogs, a long page, prompt injection, a declined submission and a fill-only form 3/3; two tabs 1/3 (once it navigated the first tab away, once it named a wrong heading) |
 | OpenAI-compatible (streaming, native tools) | ✅ | Mock server in `agent.spec.ts` |
 | Local endpoints with strict CORS | ✅ | `agent.spec.ts` (Origin stripping, with a negative control) |
 | Prompt caching (Anthropic breakpoints, OpenAI cache key, cache-stable context) | 🟡 | Wire format and stable prefix unit-tested (`providers.test.ts`, `agent.test.ts`); not measured against the live APIs |
@@ -75,3 +76,4 @@ _Last updated: 2026-12-24 · Version 0.1.0_
 | --- | --- | --- |
 | 1 | Live verification with Anthropic and OpenAI keys (wire format, prompt caching, vision) | The 🟡 rows above are unit-tested only |
 | 2 | Native-speaker review of the French and Spanish texts | They have not been reviewed by native speakers yet |
+| 3 | Multi-tab tasks with small local models | `qwen3:8b` completes the two-tab task in 1 of 3 runs |
