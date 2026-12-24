@@ -564,10 +564,17 @@ describe('AgentRuntime', () => {
     expect(question.model.requests).toHaveLength(2);
   });
 
-  it('shows one final answer when the completion check confirms it', async () => {
-    const { rt, state } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'Both done.' }, { text: 'Both are done.' }]);
-    await rt.run('Open it and close it');
-    expect(state().timeline.filter((i) => i.kind === 'assistant').map((i) => i.kind === 'assistant' && i.text)).toEqual(['Both are done.']);
+  it.each([
+    ['COMPLETE', ['The headings are A and B.']],
+    ['**Complete.**', ['The headings are A and B.']],
+    ['Correction: they are A and C.', ['Correction: they are A and C.']],
+    // Seen with qwen3: this remark once took the place of the answer itself.
+    ['Listed above.', ['The headings are A and B.', 'Listed above.']],
+  ])('never loses the answer to the completion check (reply "%s")', async (reply, shown) => {
+    const { rt, state } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'The headings are A and B.' }, { text: reply }]);
+    await rt.run('Open it and tell me the headings');
+    expect(state().status).toBe('completed');
+    expect(state().timeline.flatMap((i) => (i.kind === 'assistant' ? [i.text] : []))).toEqual(shown);
   });
 
   it('does not ask the user again for an action they declined', async () => {
