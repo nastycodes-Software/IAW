@@ -155,6 +155,18 @@ test.describe('page tools in a real browser', () => {
     expect(res.result!.output).toMatch(/no longer on the page/);
   });
 
+  test('get_page with an unknown scope shows the whole page and says so', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const res = await tool(sw, page, 'get_page', { scope: 'e12' });
+    expect(res.result!.ok).toBe(true);
+    expect(res.result!.output).toMatch(/no element "e12"[^]*button "Create account"/);
+    // Actions stay strict.
+    const click = await tool(sw, page, 'click', { ref: 'e12' });
+    expect(click.result).toMatchObject({ ok: false, output: expect.stringContaining('Unknown ref "e12"') });
+  });
+
   test('occluded elements are detected', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();

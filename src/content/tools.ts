@@ -68,6 +68,17 @@ function editableOrSelf(el: Element): Element {
   }
 }
 
+/**
+ * The container get_page is restricted to. Small models invent a scope on their
+ * first call; reading is harmless, so an unknown ref shows the whole page
+ * instead of costing a step. Actions never fall back like this.
+ */
+function resolveScope(env: PageToolEnv, ref: string): { el?: Element; note: string } {
+  const res = env.refs.resolve(ref);
+  if ('error' in res) return { note: `(Note: there is no element ${JSON.stringify(ref)}, so scope was ignored and everything is shown.)\n` };
+  return resolveRef(env, { ref })!;
+}
+
 export async function preflightTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolPreflight> {
   const pf: ToolPreflight = { pageUrl: location.href };
   const ref = str(args.ref);
@@ -131,7 +142,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
   dialogAnswer = { accept: args.accept_dialog === true, text: str(args.dialog_text) };
   switch (name) {
     case 'get_page': {
-      const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;
+      const scope = str(args.scope) ? resolveScope(env, str(args.scope)!) : null;
       delegateIfFrame(scope?.el, args, ['scope']);
       const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues(), maxChars: env.embedded?.maxChars });
       const summary = snap.truncated
@@ -140,7 +151,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       if (env.embedded) {
         // self.origin is the inherited origin for srcdoc/about:blank frames (location.origin says "null").
         const head = `(frame content from ${self.origin === 'null' ? 'an opaque (sandboxed) origin' : self.origin})`;
-        return { ok: true, output: `${head}\n${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + 1 })) };
+        return { ok: true, output: `${head}\n${scope?.note ?? ''}${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + (scope?.note ? 2 : 1) })) };
       }
       const sel = selectionInfo();
       const prefix = `${pageHeader()}\n${sel ? `Selected text: “${collapse(sel.text, 300)}”\n` : ''}\n${scope?.note ?? ''}`;
