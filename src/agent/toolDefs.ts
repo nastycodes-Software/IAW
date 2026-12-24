@@ -25,7 +25,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
     parameters: {
       type: 'object',
       properties: {
-        scope: { type: 'string', description: 'Optional ref of a container to restrict the outline to.' },
+        scope: { type: 'string', description: 'Leave out to see the whole page (the usual case). Only to look closer at one container or iframe: its ref, copied from an earlier result.' },
         full_page: { type: 'boolean', description: 'Include content outside the viewport (default true).' },
       },
     },
