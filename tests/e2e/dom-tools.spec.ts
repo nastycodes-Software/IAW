@@ -67,6 +67,17 @@ test.describe('page tools in a real browser', () => {
     expect(await page.evaluate(() => (window as unknown as { __submitted: unknown }).__submitted)).toEqual({ name: 'Grace Hopper', email: 'grace@example.com', country: 'fr', news: true });
   });
 
+  test('type_text judges the field a wrapper stands for', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    await page.evaluate(() => (document.body.innerHTML = '<form aria-label="Unlock" onsubmit="return false"><input type="password" aria-label="PIN"><button>Unlock</button></form>'));
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    const form = /\[(e\d+)\] form/.exec(snap)![1]!;
+    const pf = await tool(sw, page, 'type_text', { ref: form, text: '1234', submit: true }, true);
+    expect(pf.preflight).toMatchObject({ target: expect.stringContaining('PIN'), submitsForm: true, facts: { inputType: 'password', formHasPassword: true } });
+  });
+
   test('press_key Enter submits forms like a real keyboard', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();

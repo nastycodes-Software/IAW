@@ -1,7 +1,7 @@
 import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import type { FileAttachment, TrustedAction } from '../shared/tools';
-import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
+import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, resolveEditable, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
 import { elementFacts } from './dom/facts';
 import { frameToken } from './dom/frames';
 import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
@@ -60,6 +60,14 @@ function resolveRef(env: PageToolEnv, args: Record<string, unknown>, required = 
   return { el: res.el, note: res.recovered ? `(Note: ${ref} was re-rendered by the page and has been re-located.)\n` : '' };
 }
 
+function editableOrSelf(el: Element): Element {
+  try {
+    return resolveEditable(el);
+  } catch {
+    return el; // not a text field: executing the tool reports it
+  }
+}
+
 export async function preflightTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolPreflight> {
   const pf: ToolPreflight = { pageUrl: location.href };
   const ref = str(args.ref);
@@ -73,6 +81,8 @@ export async function preflightTool(env: PageToolEnv, name: string, args: Record
     delegateIfFrame(el, args, []);
   }
   if (args.accept_dialog === true) pf.dialogText = lastDialogText();
+  // Typing into a label or wrapper lands in its field: judge the field, or a password or a submission would go unnoticed.
+  if (el && name === 'type_text') el = editableOrSelf(el);
   if (el) {
     pf.target = describeElement(el);
     pf.facts = elementFacts(el);
