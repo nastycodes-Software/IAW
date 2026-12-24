@@ -23,8 +23,14 @@ npm test
 ## Browser tests
 
 ```powershell
-$env:IAW_BROWSER = "brave"; npm run test:e2e
+$env:IAW_BROWSER = "brave"; npm run test:e2e   # PowerShell
 ```
+
+```bash
+IAW_BROWSER=brave npm run test:e2e              # Linux, macOS
+```
+
+`node_modules` contains platform-specific binaries: after moving the project to another operating system, run `npm ci` once.
 
 Each test starts a fresh persistent browser profile, loads `dist/` as an extension and drives it like a user would.
 
@@ -57,7 +63,7 @@ Live tests depend on network access and on model behaviour, so they are not part
 | Variable | Effect |
 | --- | --- |
 | `IAW_BROWSER=brave` | Use the installed Brave (headless *new*) |
-| `IAW_BRAVE_PATH` | Explicit path to `brave.exe` |
+| `IAW_BRAVE_PATH` | Explicit path to the Brave executable (the usual places on Windows, Linux and macOS are found automatically) |
 | *(unset)* | Playwright Chromium. Install it once with `npx playwright install chromium` |
 | `HEADED=1` | Show the browser window |
 
