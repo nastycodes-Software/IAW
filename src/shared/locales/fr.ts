@@ -16,6 +16,8 @@ export const FR: Record<string, string> = {
   "Nothing to retry.": "Rien à relancer.",
   "Retrying…": "Nouvel essai…",
   "Stopped after {s} s (time limit). Retry to continue.": "Arrêté après {s} s (limite de temps). Relancez pour continuer.",
+  "Checking that every part of the task is done.": "Vérification que chaque partie de la tâche est terminée.",
+  "The answer was cut off at the token limit.": "La réponse a été coupée à la limite de jetons.",
   "The model returned an empty response – asking again.": "Le modèle a renvoyé une réponse vide – nouvelle demande en cours.",
   "The model returned only empty responses. Retry to continue.": "Le modèle n’a renvoyé que des réponses vides. Réessayez pour continuer.",
   "The model ran out of tokens before it answered. Raise “Max output tokens” or the context window in IAW settings → AI providers, then retry.": "Le modèle a épuisé ses jetons avant de répondre. Augmentez « Jetons de sortie maximum » ou la fenêtre de contexte dans les paramètres d’IAW → Fournisseurs d’IA, puis réessayez.",

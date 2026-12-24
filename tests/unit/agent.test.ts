@@ -543,6 +543,82 @@ describe('AgentRuntime', () => {
     expect(model.requests).toHaveLength(3);
   });
 
+  const typedOnly: ToolResult = { ok: true, output: 'Typed.', summary: 'Typed', unfinished: { field: 'textbox "Promo code"', button: 'button "Apply"', ref: 'e2' } };
+
+  it('holds a task with several instructions against the work once before the final answer', async () => {
+    const { rt, model, tools } = setup([
+      { calls: [{ name: 'click', arguments: { ref: 'e1' } }] },
+      { text: 'The total is 90.' },
+      { calls: [{ name: 'click', arguments: { ref: 'e2' } }] },
+      { text: 'The total is 90, and the card is saved.' },
+    ]);
+    await rt.run('Apply the code, then save the card. What is the total?');
+    expect(tools.executed).toHaveLength(2);
+    expect(String(model.requests[2]!.messages.at(-1)!.content)).toMatch(/«Apply the code, then save the card\. What is the total\?»[^]*ALL the actions carried out so far[^]*\n1\. click button "e1"\nAn instruction/);
+    // One instruction, a question without actions, or a plan of its own: no extra model call.
+    const single = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'Opened.' }]);
+    await single.rt.run('Open the first item');
+    expect(single.model.requests).toHaveLength(2);
+    const question = setup([{ calls: [{ name: 'get_page', arguments: {} }] }, { text: 'A and B.' }]);
+    await question.rt.run('What are the heading and the price? Answer briefly.');
+    expect(question.model.requests).toHaveLength(2);
+  });
+
+  it('shows one final answer when the completion check confirms it', async () => {
+    const { rt, state } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'Both done.' }, { text: 'Both are done.' }]);
+    await rt.run('Open it and close it');
+    expect(state().timeline.filter((i) => i.kind === 'assistant').map((i) => i.kind === 'assistant' && i.text)).toEqual(['Both are done.']);
+  });
+
+  it('does not ask the user again for an action they declined', async () => {
+    const click = (args = {}) => ({ calls: [{ name: 'click', arguments: { ref: 'e2', ...args } }] });
+    const { rt, tools, confirmations, state } = setup([click(), click({ accept_dialog: true }), { text: 'How should I proceed?' }, click(), { text: 'ok' }], {
+      tools: new FakeTools({ e2: { name: 'Create account', isSubmit: true } }),
+      approve: false,
+    });
+    await rt.run('Sign up');
+    expect(confirmations).toHaveLength(1);
+    expect(tools.executed).toEqual([]);
+    expect(state().status).toBe('completed');
+    // A new message from the user is a new decision.
+    await rt.run('Try again');
+    expect(confirmations).toHaveLength(2);
+  });
+
+  it('sends the model back when it gives up on a step without trying anything', async () => {
+    const plan = (status: string) => ({ calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'Mark as helpful', status }] } }] });
+    const { rt, tools, model } = setup([plan('failed'), { text: 'There is no such button.' }, { calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, plan('done'), { text: 'Marked.' }]);
+    await rt.run('Mark it as helpful');
+    expect(String(model.requests[2]!.messages.at(-1)!.content)).toMatch(/search the whole page for it with find/);
+    expect(tools.executed).toHaveLength(1);
+  });
+
+  it('asks once about text that was entered but not submitted', async () => {
+    const { rt, model, tools, state } = setup(
+      [{ calls: [{ name: 'type_text', arguments: { ref: 'e1', text: 'SPRING' } }] }, { text: 'Code applied.' }, { calls: [{ name: 'click', arguments: { ref: 'e2' } }] }, { text: 'Applied, total 90.' }],
+      { tools: new FakeTools({}, { type_text: typedOnly }) },
+    );
+    await rt.run('apply the code SPRING');
+    expect(tools.executed.map((x) => x.name)).toEqual(['type_text', 'click']);
+    expect(String(model.requests[2]!.messages.at(-1)!.content)).toMatch(/button "Apply" \[e2\] was not clicked/);
+    expect(state().status).toBe('completed');
+  });
+
+  it('accepts that a form was only to be filled in, and does not ask after a declined click', async () => {
+    const type = { calls: [{ name: 'type_text', arguments: { ref: 'e1', text: 'x' } }] };
+    const only = setup([type, { text: 'Filled in.' }, { text: 'Filled in, not submitted.' }], { tools: new FakeTools({}, { type_text: typedOnly }) });
+    await only.rt.run('fill in, do not submit');
+    expect(only.model.requests).toHaveLength(3);
+    expect(only.state().status).toBe('completed');
+
+    const declined = setup([type, { calls: [{ name: 'click', arguments: { ref: 'e2' } }] }, { text: 'You declined.' }], {
+      tools: new FakeTools({ e2: { name: 'Send', isSubmit: true } }, { type_text: typedOnly }),
+      approve: false,
+    });
+    await declined.rt.run('send x');
+    expect(declined.model.requests).toHaveLength(3);
+  });
+
   it('asks again after an empty reply instead of reporting the task as done', async () => {
     const { rt, model, state } = setup([{ calls: [{ name: 'get_page', arguments: {} }] }, {}, { text: ' \n' }, { text: 'The heading is “Hello”.' }]);
     await rt.run('What is the heading?');
@@ -569,6 +645,12 @@ describe('AgentRuntime', () => {
     await rt.run('x');
     expect(state().status).toBe('failed');
     expect(state().error).toMatch(/ran out of tokens before it answered/);
+  });
+
+  it('says when an answer was cut off at the token limit', async () => {
+    const { rt, state } = setup([{ text: 'tick tick tick', stop: 'max_tokens' }]);
+    await rt.run('x');
+    expect(state().timeline.some((i) => i.kind === 'notice' && /cut off at the token limit/.test(i.text))).toBe(true);
   });
 
   it('keeps an answer already given when the follow-up about the open plan stays empty', async () => {
