@@ -43,7 +43,7 @@ Tool definitions live in `src/agent/toolDefs.ts`. Each one has a human-readable 
 
 `prepareMessages` (`src/agent/context.ts`) runs before every model call:
 
-- Only the latest two page observations are kept in full. Older ones are replaced with a short note. With providers that cache prompts, this happens in batches of four, so the history stays identical for several steps ([ADR 0012](../adr/0012-cache-friendly-context-and-token-budgets.md)).
+- Only the latest two page observations are kept in full, plus the latest outline of each of the last four pages, so a task can compare pages across tabs. Older ones are replaced with a short note. With providers that cache prompts, this happens in batches of four, so the history stays identical for several steps ([ADR 0012](../adr/0012-cache-friendly-context-and-token-budgets.md)).
 - Above a budget of about 150k characters, the oldest tool outputs are shrunk.
 - `repairToolResults` ensures every tool call has a matching result, as providers require, even after a cancel or a crash.
 - Images are kept only for the most recent screenshot.

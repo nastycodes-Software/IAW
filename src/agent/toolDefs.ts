@@ -133,7 +133,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
 export const BROWSER_TOOLS: ToolSpec[] = [
   {
     name: 'navigate',
-    description: 'Open an http(s) URL in the current tab and wait for it to load.',
+    description: 'Open an http(s) URL in the current tab and wait for it to load. The current page is replaced: to keep it open, or when the user asks for a new tab, use open_tab.',
     parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
   },
   {

@@ -266,6 +266,17 @@ function brain(messages: OAMessage[]): Reply {
     return { text: `Upload status: ${lines.map((l) => l.trim()).join(' | ') || 'none'}` };
   }
 
+  if (firstUser.includes('name the headings')) {
+    if (step === 0) return { calls: [{ name: 'find', arguments: { query: 'h1', role: 'heading' } }] };
+    return { text: `Found: ${/heading "([^"]*)"/.exec(lastText)?.[1] ?? 'nothing'}` };
+  }
+
+  if (firstUser.includes('there and back')) {
+    if (step === 0) return { calls: [{ name: 'navigate', arguments: { url: firstUser.match(/https?:\/\/\S+/)![0] } }] };
+    if (step === 1) return { calls: [{ name: 'go_back', arguments: {} }] };
+    return { text: `Back on: ${/Title: (.*)/.exec(lastText)?.[1] ?? '?'}` };
+  }
+
   if (firstUser.includes('second page')) {
     if (step === 0) return { calls: [{ name: 'get_page', arguments: {} }] };
     if (step === 1) return { calls: [{ name: 'click', arguments: { ref: refOf(lastText, 'link', 'Go to page two') } }] };

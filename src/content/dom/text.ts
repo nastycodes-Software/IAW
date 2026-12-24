@@ -55,9 +55,9 @@ const NOT_TEXT = new Set(['script', 'style', 'noscript', 'template']);
 
 export function findElements(refs: RefRegistry, query: string, role?: string, limit = 25): FindMatch[] {
   const q = fold(query);
-  if (!q) return [];
-  const matches = matcher(query);
   const wantRole = role?.trim().toLowerCase();
+  if (!q && !wantRole) return [];
+  const matches = matcher(query);
   const scored: { el: Element; score: number; line: string }[] = [];
   for (const el of walkElements(document.body)) {
     if (isOwnUi(el)) continue;

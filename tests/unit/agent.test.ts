@@ -155,6 +155,18 @@ describe('context management', () => {
     expect((msgs[2] as { content: string }).content).toBe('OLD');
   });
 
+  it('keeps the latest outline of each page, so pages can be compared across tabs', () => {
+    const page = (id: string, url: string, text: string) => [asst([id, 'get_page']), tool(id, 'get_page', `Tab: t1\nURL: ${url}\n${text}`)];
+    const find = (id: string) => [asst([id, 'find']), tool(id, 'find', 'No elements')];
+    const msgs = [{ role: 'user', content: 'compare' } as ChatMessage, ...page('1', 'https://a.test/', 'A old'), ...page('2', 'https://a.test/', 'A new'), asst(['s', 'get_page']), tool('s', 'get_page', 'URL: https://a.test/\nA part'), ...find('3'), ...page('4', 'https://b.test/', 'B'), ...find('5')];
+    const scoped = msgs.find((m) => m.role === 'assistant' && m.toolCalls?.[0]?.id === 's') as Extract<ChatMessage, { role: 'assistant' }>;
+    scoped.toolCalls![0]!.arguments = { scope: 'e4' };
+    const text = prepareMessages(msgs, { keepObservations: 2 }).map((m) => String(m.content)).join('\n');
+    expect(text).toContain('A new');
+    expect(text).toContain('\nB');
+    expect(text).not.toContain('A old');
+  });
+
   it('restates the user task after the latest tool result', () => {
     const msgs: ChatMessage[] = [
       { role: 'user', content: 'Rename the repo to IAW\n\n[Invocation context]\nCurrent page: https://github.com/x/iaw' },
