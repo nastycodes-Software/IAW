@@ -64,7 +64,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
         ref,
         text: { type: 'string' },
         append: { type: 'boolean', description: 'Append instead of replacing (default false).' },
-        submit: { type: 'boolean', description: 'Press Enter afterwards (may submit a form).' },
+        submit: { type: 'boolean', description: 'Press Enter afterwards, to run a search or send a chat message. Leave it out while filling in a form: click its submit button once at the end.' },
       },
       required: ['ref', 'text'],
     },

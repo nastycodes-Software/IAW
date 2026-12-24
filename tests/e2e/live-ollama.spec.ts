@@ -106,6 +106,11 @@ test('fills and submits a form with approval', async ({ context, sw, server, ext
   );
   const approve = ws.getByRole('button', { name: 'Approve' });
   const done = ws.getByText('Done', { exact: true });
+  await page.evaluate(() => {
+    const w = window as unknown as { __submits: number };
+    w.__submits = 0;
+    document.addEventListener('submit', () => w.__submits++, true);
+  });
   // Approve every consequential step until the task finishes.
   const deadline = Date.now() + 200_000;
   while (Date.now() < deadline && !(await done.isVisible())) {
@@ -119,4 +124,6 @@ test('fills and submits a form with approval', async ({ context, sw, server, ext
     country: 'de',
     news: true,
   });
+  // Sent once, complete – not after every field.
+  expect(await page.evaluate(() => (window as unknown as { __submits: number }).__submits)).toBe(1);
 });

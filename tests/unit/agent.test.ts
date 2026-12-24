@@ -42,6 +42,13 @@ describe('risk classification', () => {
     expect(decide('click', r, policy).kind).toBe('confirm');
   });
 
+  it('does not ask about a submission that type_text holds back', () => {
+    const args = { ref: 'e1', text: 'x', submit: true };
+    const field = { name: 'Email', tag: 'input', role: 'textbox' };
+    expect(classifyToolCall({ tool: 'type_text', args, preflight: pf(field, { submitsForm: true }) }).categories).toEqual(['submit']);
+    expect(classifyToolCall({ tool: 'type_text', args, preflight: pf(field, { submitsForm: false, submitHeld: true }) }).categories).toEqual([]);
+  });
+
   it('treats ordinary clicks as low risk', () => {
     const r = classifyToolCall({ tool: 'click', args: { ref: 'e1' }, preflight: pf({ name: 'Next page', tag: 'a', role: 'link' }) });
     expect(r).toEqual({ level: 'low', categories: [], reasons: [] });

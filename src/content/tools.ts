@@ -2,7 +2,7 @@ import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import type { FileAttachment, TrustedAction } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, resolveEditable, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
-import { elementFacts } from './dom/facts';
+import { elementFacts, openFieldsBeforeSubmit } from './dom/facts';
 import { frameToken } from './dom/frames';
 import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
 import { armDialogs, describeDialogs, disarmDialogs, keepDialogsAnswered, lastDialogText, takeDialogs } from './dom/dialogs';
@@ -88,7 +88,8 @@ export async function preflightTool(env: PageToolEnv, name: string, args: Record
     pf.facts = elementFacts(el);
     if (name === 'press_key' || name === 'type_text') {
       const key = str(args.key)?.toLowerCase();
-      pf.submitsForm = (name === 'type_text' ? args.submit === true : key === 'enter' || key === 'return') && enterSubmitsForm(el);
+      if (name === 'type_text' && args.submit === true && openFieldsBeforeSubmit(el)) pf.submitHeld = true;
+      pf.submitsForm = !pf.submitHeld && (name === 'type_text' ? args.submit === true : key === 'enter' || key === 'return') && enterSubmitsForm(el);
     }
   }
   return pf;
@@ -184,13 +185,15 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const value = str(args.text);
       if (value === undefined) throw new ToolInputError('Missing "text".');
       let field: HTMLElement | null = null;
+      const held = args.submit === true ? openFieldsBeforeSubmit(editableOrSelf(el)) : null;
+      const submit = args.submit === true && !held;
       const { text } = await act(
         env,
         el,
         t('Type into {target}', { target: localizeTarget(describeElement(el)) }),
         async () => {
           field = await typeText(el, value, args.append === true);
-          if (args.submit === true) await pressKey('Enter', field);
+          if (submit) await pressKey('Enter', field);
         },
         false,
       );
@@ -198,13 +201,16 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const actual = f && f.isConnected ? currentValue(f) : null;
       const isPassword = f instanceof HTMLInputElement && f.type === 'password';
       const expected = args.append === true ? null : value;
-      const matches = actual === null || expected === null || actual.trim() === expected.trim() || args.submit === true;
+      const matches = actual === null || expected === null || actual.trim() === expected.trim() || submit;
       const shown = isPassword ? `[hidden, ${actual?.length ?? 0} chars]` : JSON.stringify(collapse(actual ?? '', 300));
       const verdict = actual === null ? 'The field is no longer on the page.' : `Field value is now ${shown}.`;
       const warn = matches ? '' : '\nWARNING: the field value differs from the requested text – the page may have reformatted or rejected the input.';
+      const heldNote = held
+        ? `\nThe form was NOT submitted: it has other fields (${held.fields.slice(0, 6).join(', ')}${held.fields.length > 6 ? ', …' : ''}). Fill in those the task needs, then click ${held.submitter} once.`
+        : '';
       return {
         ok: matches,
-        output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${text ? `\n${text}` : ''}`,
+        output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${heldNote}${text ? `\n${text}` : ''}`,
         summary: matches ? tn(value.length, 'Typed {n} character', 'Typed {n} characters') : t('Value differs after typing'),
       };
     }

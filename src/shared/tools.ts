@@ -57,6 +57,8 @@ export interface ToolPreflight {
   pageUrl: string;
   /** For press_key on a form field: whether Enter would submit a form. */
   submitsForm?: boolean;
+  /** type_text asked to submit a form that still has other fields to fill in: the text is typed, Enter is not pressed. */
+  submitHeld?: boolean;
   /** With accept_dialog: the text of the native dialog the page showed last in this frame (page-derived). */
   dialogText?: string;
 }

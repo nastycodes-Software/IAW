@@ -78,6 +78,40 @@ test.describe('page tools in a real browser', () => {
     expect(pf.preflight).toMatchObject({ target: expect.stringContaining('PIN'), submitsForm: true, facts: { inputType: 'password', formHasPassword: true } });
   });
 
+  test('type_text with submit does not send a half-filled form', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const submitted = () => page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Full name'), text: 'Ada' });
+
+    // Every required field is filled, but country and newsletter still follow.
+    const email = { ref: refIn(snap, 'textbox', 'Email'), text: 'ada@example.com', submit: true };
+    expect((await tool(sw, page, 'type_text', email, true)).preflight).toMatchObject({ submitHeld: true, submitsForm: false });
+    const held = await tool(sw, page, 'type_text', email);
+    expect(held.result!.output).toMatch(/Field value is now "ada@example\.com"[^]*NOT submitted[^]*combobox "Country"[^]*then click button "Create account" once/);
+    expect(await submitted()).toBeUndefined();
+
+    // Nothing left after the password: typing and submitting a login works as before.
+    await page.evaluate(() => {
+      document.body.innerHTML = '<form onsubmit="this.nextElementSibling.textContent = \'Signed in\'; return false"><input aria-label="User"><input type="password" aria-label="Password"><button>Sign in</button></form><p role="status"></p>';
+    });
+    const login = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(login, 'textbox', 'User'), text: 'ada', submit: true });
+    await expect(page.locator('p')).toHaveText('');
+    await tool(sw, page, 'type_text', { ref: refIn(login, 'textbox', 'Password'), text: 'pw', submit: true });
+    await expect(page.locator('p')).toHaveText('Signed in');
+
+    // Searches run at once, whatever filters the form has.
+    await page.evaluate(() => {
+      document.body.innerHTML = '<form role="search" onsubmit="this.nextElementSibling.textContent = \'Results\'; return false"><input aria-label="Query"><select aria-label="Category"><option>All</option></select><button>Go</button></form><p role="status"></p>';
+    });
+    const search = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(search, 'textbox', 'Query'), text: 'lamp', submit: true });
+    await expect(page.locator('p')).toHaveText('Results');
+  });
+
   test('press_key Enter submits forms like a real keyboard', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();

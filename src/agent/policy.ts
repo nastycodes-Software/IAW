@@ -110,7 +110,8 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
   if (!f) return { level, categories: [...categories], reasons };
 
   const isTextEntry = tool === 'type_text';
-  const triggersActivation = tool === 'click' || (tool === 'press_key' && preflight?.submitsForm) || (tool === 'type_text' && args.submit === true);
+  const typesAndSubmits = isTextEntry && args.submit === true && !preflight?.submitHeld;
+  const triggersActivation = tool === 'click' || (tool === 'press_key' && preflight?.submitsForm) || typesAndSubmits;
 
   if (isTextEntry) {
     if (f.inputType === 'password' || PASSWORD_AUTOCOMPLETE.test(f.autocomplete ?? '')) add('credentials', t('Field is a password or one-time-code field'));
@@ -120,7 +121,7 @@ export function classifyToolCall({ tool, args, preflight, knownHosts }: Classify
   if (triggersActivation) {
     const text = `${f.name} ${f.href ?? ''}`;
     classifyElementText(text, add);
-    const submitsForm = f.isSubmit || (tool === 'press_key' && preflight?.submitsForm) || (tool === 'type_text' && args.submit === true && preflight?.submitsForm);
+    const submitsForm = f.isSubmit || (tool === 'press_key' && preflight?.submitsForm) || (typesAndSubmits && preflight?.submitsForm);
     if (submitsForm) {
       if (!f.formIsSearch || f.formHasPassword || f.formHasPayment) add('submit', t('Submits a form'));
       else reasons.push(t('Submits a search form'));

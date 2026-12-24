@@ -118,4 +118,6 @@ Each action runs inside an observation window (`observe.ts`). A `MutationObserve
 - form validation: required or invalid fields that stopped a submission,
 - native dialogs the page showed, with IAW's answer (see below).
 
+`type_text` with `submit` does not press Enter while the form still has other empty fields or fields after this one: small models ask for it on every field, which sent half-filled forms. The text is typed, and the result names the open fields and the submit button. Search forms and forms without a submit button are not held, and `press_key` still presses Enter whenever asked.
+
 `describeEffects` turns this record into the tool result. If nothing observable changed, the result says so, and the agent must not report success.
