@@ -32,7 +32,7 @@ form
 - **Roles and names** follow ARIA and HTML-AAM rules in simplified form. Names come from the content only for roles that permit it, such as buttons and links, so a container never borrows the text of everything inside it.
 - Only **interactive elements** get refs (`[eN]`). Headings, landmarks and short prose lines give the structure.
 - **Hidden** elements are skipped: `display:none`, `visibility:hidden`, `aria-hidden` and zero-size elements. The IAW UI itself is skipped too.
-- **Budget.** A full-page outline is used if it fits in 14,000 characters. Otherwise the outline focuses on the viewport, and a note says how to see more (`find`, `scroll`, `get_page` with `scope`). Text lines that only repeat a nearby label are dropped.
+- **Budget.** A full-page outline is used if it fits in 14,000 characters. Otherwise the outline focuses on the viewport, and a note says how to see more (`find`, `scroll`, `get_page` with `scope`). Up to 20 named controls outside the viewport (not links) are still listed with refs, so the model does not conclude that a button is missing. Text lines that only repeat a nearby label are dropped.
 - `redactFormValues` in settings replaces field values with `[redacted]`.
 
 ## Element references
@@ -64,7 +64,7 @@ Each frame has its own content script and `RefRegistry`. Refs in subframes carry
 - **Injection.** When a task observes a page, frames of at least 24×16 px get the content script. Tracking pixels and hidden frames are skipped.
 - **Identity.** The parent posts a random token to each iframe; the child reports it to the background, which learns the frame id from `sender.frameId`.
 - **`get_page`** splices each child outline below its iframe line: up to 10 frames, 3 levels and 16,000 extra characters. `get_page` with an iframe's ref as `scope` shows that frame alone. An unknown `scope` is ignored with a note, because small models invent one on their first call; actions with an unknown ref still fail.
-- **`find`** searches the top document, then each frame, and labels frame matches `(in iframe "…")`.
+- **`find`** searches the top document, then each frame, and labels frame matches `(in iframe "…")`. Spaces and hyphens do not matter ("cardholder" finds "Card holder"). Without a matching control it returns the passage around matching text, however long the paragraph. A role that matches nothing is dropped, with a note. A button is listed with the fields of its form that are still empty.
 - **Delegation.** `read_text` on an iframe, `scroll` with a direction on an iframe, and `press_key` while focus is inside a frame run in that frame.
 - **`read_text`** without a ref returns the top document's main content followed by the text of each iframe (up to 6,000 characters), labelled `[Text of the iframe "…"]`. If the main content is paged, the result only says how many iframes there are.
 - **`wait_for`** with a text checks the top document and every iframe, and says where the text appeared.
@@ -118,6 +118,6 @@ Each action runs inside an observation window (`observe.ts`). A `MutationObserve
 - form validation: required or invalid fields that stopped a submission,
 - native dialogs the page showed, with IAW's answer (see below).
 
-`type_text` with `submit` does not press Enter while the form still has other empty fields or fields after this one: small models ask for it on every field, which sent half-filled forms. The text is typed, and the result names the open fields and the submit button. Search forms and forms without a submit button are not held, and `press_key` still presses Enter whenever asked.
+`type_text` with `submit` does not press Enter while the form still has other empty fields or fields after this one: small models ask for it on every field, which sent half-filled forms. The text is typed, and the result names the open fields and the submit button. Whenever text was only entered (no `submit`, or Enter had no effect), the result names the button that finishes the form. Search forms and forms without a submit button are not held, and `press_key` still presses Enter whenever asked.
 
 `describeEffects` turns this record into the tool result. If nothing observable changed, the result says so, and the agent must not report success.

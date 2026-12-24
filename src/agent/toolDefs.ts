@@ -32,12 +32,12 @@ export const PAGE_TOOLS: ToolSpec[] = [
   },
   {
     name: 'find',
-    description: 'Find elements by visible text, label, placeholder or role. Returns matching refs. Cheaper than get_page on large pages.',
+    description: 'Search the whole page (also what is scrolled out of view, and iframes) for controls by label or placeholder, or for any text. Returns refs, for text with the passage around it. Cheaper than get_page on large pages.',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Text to search for (case-insensitive).' },
-        role: { type: 'string', description: 'Optional role filter, e.g. button, link, textbox, checkbox.' },
+        query: { type: 'string', description: 'One or two words as they would appear on the page (case-insensitive).' },
+        role: { type: 'string', description: 'Optional filter for controls: button, link, textbox, checkbox, … Leave out when searching for text.' },
       },
       required: ['query'],
     },

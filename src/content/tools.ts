@@ -2,9 +2,9 @@ import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import type { FileAttachment, TrustedAction } from '../shared/tools';
 import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, resolveEditable, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
-import { elementFacts, openFieldsBeforeSubmit } from './dom/facts';
+import { elementFacts, formButton, openFieldsBeforeSubmit } from './dom/facts';
 import { frameToken } from './dom/frames';
-import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
+import { hasVisibleEffect, describeEffects, pageState, withEffects, type Effects } from './dom/observe';
 import { armDialogs, describeDialogs, disarmDialogs, keepDialogsAnswered, lastDialogText, takeDialogs } from './dom/dialogs';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
@@ -74,6 +74,7 @@ function editableOrSelf(el: Element): Element {
  * instead of costing a step. Actions never fall back like this.
  */
 function resolveScope(env: PageToolEnv, ref: string): { el?: Element; note: string } {
+  if (/^\s*t\d+\s*$/.test(ref)) return { note: '' }; // a tab handle: the background already chose the tab
   const res = env.refs.resolve(ref);
   if ('error' in res) return { note: `(Note: there is no element ${JSON.stringify(ref)}, so scope was ignored and everything is shown.)\n` };
   return resolveRef(env, { ref })!;
@@ -198,7 +199,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       let field: HTMLElement | null = null;
       const held = args.submit === true ? openFieldsBeforeSubmit(editableOrSelf(el)) : null;
       const submit = args.submit === true && !held;
-      const { text } = await act(
+      const { text, effects } = await act(
         env,
         el,
         t('Type into {target}', { target: localizeTarget(describeElement(el)) }),
@@ -216,12 +217,19 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const shown = isPassword ? `[hidden, ${actual?.length ?? 0} chars]` : JSON.stringify(collapse(actual ?? '', 300));
       const verdict = actual === null ? 'The field is no longer on the page.' : `Field value is now ${shown}.`;
       const warn = matches ? '' : '\nWARNING: the field value differs from the requested text – the page may have reformatted or rejected the input.';
+      // Small models take typing for the whole job ("code applied"): name the button that finishes it.
+      const enterDidNothing = submit && !hasVisibleEffect(effects) && !effects.announcements.length;
+      const button = submit && !enterDidNothing ? null : formButton(f ?? el);
+      const finish = button ? `click [${env.refs.refFor(button)}] ${describeElement(button)} once` : '';
       const heldNote = held
-        ? `\nThe form was NOT submitted: it has other fields (${held.fields.slice(0, 6).join(', ')}${held.fields.length > 6 ? ', …' : ''}). Fill in those the task needs, then click ${held.submitter} once.`
-        : '';
+        ? `\nThe form was NOT submitted: it has other fields (${held.fields.slice(0, 6).join(', ')}${held.fields.length > 6 ? ', …' : ''}). Fill in those the task needs, then ${finish}.`
+        : finish
+          ? `\n${enterDidNothing ? 'Enter was pressed, but nothing happened: the text is only entered.' : 'The text is only entered.'} If the task wants it submitted, saved or applied, ${finish} when the fields are filled.`
+          : '';
       return {
         ok: matches,
         output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${heldNote}${text ? `\n${text}` : ''}`,
+        ...(button ? { unfinished: { field: describeElement(f ?? el), button: describeElement(button), ref: env.refs.refFor(button) } } : {}),
         summary: matches ? tn(value.length, 'Typed {n} character', 'Typed {n} characters') : t('Value differs after typing'),
       };
     }

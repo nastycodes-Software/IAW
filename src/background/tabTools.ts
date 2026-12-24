@@ -417,7 +417,12 @@ export class TabToolHost implements ToolHost {
         log.debug('find in frame failed', { frameId: frame.frameId, err });
       }
     }
-    if (lines.length === 0) return res.result;
+    if (lines.length === 0) {
+      if (!args.role) return res.result;
+      // Models guess roles ("text", "label"): a wrong one must not read as "not on the page".
+      const any = await this.find(tab, { query: args.query });
+      return /^\[/.test(any.output) ? { ...any, output: `(No ${JSON.stringify(args.role)} matches; other elements that do:)\n${any.output}` } : any;
+    }
     const shown = lines.slice(0, MAX_FIND_MATCHES);
     return { ok: true, output: shown.join('\n'), summary: tn(shown.length, '{n} match', '{n} matches') };
   }
