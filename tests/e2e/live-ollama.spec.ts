@@ -1,4 +1,5 @@
 import type { Page, Worker } from '@playwright/test';
+import { OllamaClient } from '../../src/providers/ollama';
 import { expect, tabIdOf, test } from './fixtures';
 
 // Opt-in: drives real tasks with a real local model served by Ollama.
@@ -54,6 +55,24 @@ test('connection test and model discovery', async ({ sw }) => {
   }, BASE);
   expect(res.status).toBe(200);
   expect(JSON.stringify(res.body)).toContain(MODEL!.split(':')[0]);
+});
+
+test('the model still sees a tool call it commented on', async () => {
+  const client = new OllamaClient({ baseUrl: BASE, capabilities: { streaming: true, toolCalling: true, vision: false, modelDiscovery: true } });
+  const call = { id: 'c1', name: 'click', arguments: { ref: 'e4711' } };
+  let reply = '';
+  for await (const ev of client.stream({
+    model: MODEL!,
+    temperature: 0,
+    tools: [{ name: 'click', description: 'Click an element.', parameters: { type: 'object', properties: { ref: { type: 'string' } }, required: ['ref'] } }],
+    messages: [
+      { role: 'user', content: 'Click the button.' },
+      { role: 'assistant', content: 'Clicking the button now.', toolCalls: [call] },
+      { role: 'tool', toolCallId: 'c1', name: 'click', content: 'Clicked.' },
+      { role: 'user', content: 'Which ref did you pass to the click tool? Answer with the ref only, or UNKNOWN.' },
+    ],
+  })) if (ev.type === 'text') reply += ev.delta;
+  expect(reply).toContain('e4711');
 });
 
 test('reads a page and answers from it', async ({ context, sw, server, extensionId }) => {

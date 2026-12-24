@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AnthropicClient, anthropicUsage, markCacheBreakpoint, toAnthropicMessages } from '../../src/providers/anthropic';
-import { OllamaClient } from '../../src/providers/ollama';
+import { OllamaClient, toOllamaMessages } from '../../src/providers/ollama';
 import { OpenAIClient, toOpenAIMessages } from '../../src/providers/openai';
 import { parseToolCalls, withPromptedTools } from '../../src/providers/promptedTools';
 import { createModelClient, isToolsUnsupportedError, resolveCapabilities, testConnection } from '../../src/providers/registry';
@@ -206,6 +206,13 @@ describe('Ollama adapter', () => {
     expect(calls[0]!.url).toBe('http://localhost:11434/api/chat');
     // Always sends num_ctx: Ollama's 2–4k default silently cut the user's request away.
     expect(calls[0]!.body.options).toEqual({ temperature: 0.2, num_ctx: 16_384 });
+  });
+
+  it('keeps tool calls visible to chat templates that render either text or calls', () => {
+    const call = { id: 'c1', name: 'click', arguments: { ref: 'e9' } };
+    const out = toOllamaMessages(undefined, [{ role: 'assistant', content: 'Clicking now.', toolCalls: [call] }, { role: 'assistant', content: 'Done.' }], false);
+    expect(out[0]).toEqual({ role: 'assistant', content: '', thinking: 'Clicking now.', tool_calls: [{ function: { name: 'click', arguments: { ref: 'e9' } } }] });
+    expect(out[1]).toEqual({ role: 'assistant', content: 'Done.' });
   });
 
   it('sends a configured context window as num_ctx', async () => {
