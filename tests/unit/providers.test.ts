@@ -292,11 +292,13 @@ describe('registry', () => {
   });
 
   it('tests connections end-to-end', async () => {
-    const { fetch } = mockFetch([
+    const { fetch, calls } = mockFetch([
       () => new Response(JSON.stringify({ data: [{ id: 'm' }] })),
       () => streamResponse(sse([{ choices: [{ delta: { content: 'ready' } }] }], { done: true })),
     ]);
     const r = await testConnection(cfg('openai-compatible'), { fetch });
+    // Reasoning models think first: a tiny limit left no tokens for the reply.
+    expect(Object.values(calls[1]!.body)).toContain(1024);
     expect(r.ok).toBe(true);
     expect(r.models).toEqual(['m']);
     expect(r.message).toContain('ready');

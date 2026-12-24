@@ -57,6 +57,15 @@ test('connection test and model discovery', async ({ sw }) => {
   expect(JSON.stringify(res.body)).toContain(MODEL!.split(':')[0]);
 });
 
+test('the settings connection test gets a real reply', async ({ context, sw, extensionId }) => {
+  await configureOllama(sw);
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options/index.html#providers`);
+  await options.getByRole('button', { name: 'Edit' }).first().click();
+  await options.getByRole('button', { name: 'Save & test connection' }).click();
+  await expect(options.getByRole('status').filter({ hasText: 'Connected' })).toContainText(/replied “.*ready/i, { timeout: 90_000 });
+});
+
 test('the model still sees a tool call it commented on', async () => {
   const client = new OllamaClient({ baseUrl: BASE, capabilities: { streaming: true, toolCalling: true, vision: false, modelDiscovery: true } });
   const call = { id: 'c1', name: 'click', arguments: { ref: 'e4711' } };
