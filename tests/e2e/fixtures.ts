@@ -6,7 +6,14 @@ import { startServer, type MockServer } from './server';
 
 const BRAVE =
   process.env.IAW_BRAVE_PATH ??
-  [join(process.env.LOCALAPPDATA ?? '', 'BraveSoftware/Brave-Browser/Application/brave.exe'), 'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe'].find((p) => existsSync(p)) ??
+  [
+    join(process.env.LOCALAPPDATA ?? '', 'BraveSoftware/Brave-Browser/Application/brave.exe'),
+    'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',
+    '/usr/bin/brave-browser',
+    '/usr/bin/brave',
+    '/snap/bin/brave',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  ].find((p) => existsSync(p)) ??
   'brave';
 
 export interface Fixtures {
@@ -50,6 +57,8 @@ export const test = base.extend<Fixtures>({
       headless: process.env.HEADED ? false : true,
       viewport: { width: 1280, height: 800 },
       locale: uiLanguage,
+      // On Linux the browser takes its UI language from the environment and ignores --lang.
+      env: { ...(process.env as Record<string, string>), LANGUAGE: uiLanguage.replace('-', '_') },
       args: [
         `--lang=${uiLanguage}`,
         `--disable-extensions-except=${dist}`,

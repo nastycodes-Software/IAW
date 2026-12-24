@@ -34,7 +34,9 @@ export function targetFrame(args: Record<string, unknown>): number {
 
 /** Task tab a tool call targets through its `ref` or `scope`, if it names one. */
 export function targetTab(args: Record<string, unknown>): number | undefined {
-  return tabOfRef(args.ref ?? args.scope);
+  // get_page is also asked for a whole tab by its handle: scope "t1".
+  const handle = args.ref === undefined && typeof args.scope === 'string' ? /^\s*t(\d+)\s*$/.exec(args.scope) : null;
+  return handle ? Number(handle[1]) : tabOfRef(args.ref ?? args.scope);
 }
 
 /** Ref prefix of a frame's registry, in the task tab with the given key. */

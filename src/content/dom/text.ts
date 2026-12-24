@@ -1,6 +1,7 @@
+import { emptyFieldsOf } from './facts';
 import type { RefRegistry } from './refs';
 import { walkElements } from './refs';
-import { collapse, getAccessibleName, getRole, isInteractive, isOwnUi, isRendered, looksClickable } from './semantics';
+import { collapse, describeElement, getAccessibleName, getRole, isInteractive, isOwnUi, isRendered, looksClickable } from './semantics';
 
 /** Picks the element most likely holding the main content. */
 export function mainContent(): Element {
@@ -27,10 +28,36 @@ export interface FindMatch {
   line: string;
 }
 
+/** Search form of a text: lower case, single spaces. */
+const fold = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+/** Also without spaces and hyphens, so "cardholder" finds "Card holder" and "e-mail" finds "Email". */
+const squash = (s: string) => s.replace(/[\s\-‐‑–_]+/g, '');
+
+function matcher(query: string): (text: string) => boolean {
+  const q = fold(query);
+  const tight = squash(q);
+  return (text) => {
+    const t = fold(text);
+    return t.includes(q) || (tight.length >= 4 && squash(t).includes(tight));
+  };
+}
+
+/** The part of a text around the match, so facts in long paragraphs are visible in the result. */
+function excerpt(text: string, query: string, max = 240): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const at = Math.max(0, t.toLowerCase().indexOf(fold(query)));
+  const start = Math.max(0, Math.min(at - 60, t.length - max));
+  return `${start > 0 ? '…' : ''}${t.slice(start, start + max)}${start + max < t.length ? '…' : ''}`;
+}
+
+const NOT_TEXT = new Set(['script', 'style', 'noscript', 'template']);
+
 export function findElements(refs: RefRegistry, query: string, role?: string, limit = 25): FindMatch[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
+  const q = fold(query);
   const wantRole = role?.trim().toLowerCase();
+  if (!q && !wantRole) return [];
+  const matches = matcher(query);
   const scored: { el: Element; score: number; line: string }[] = [];
   for (const el of walkElements(document.body)) {
     if (isOwnUi(el)) continue;
@@ -41,26 +68,31 @@ export function findElements(refs: RefRegistry, query: string, role?: string, li
     if (!interactive && !heading && !looksClickable(el)) continue;
     const name = getAccessibleName(el, 120);
     const extra = [el.getAttribute('placeholder'), el.getAttribute('title'), el.getAttribute('name'), (el as HTMLInputElement).value].filter(Boolean).join(' ');
-    const hay = `${name} ${extra}`.toLowerCase();
-    if (!hay.includes(q)) continue;
+    if (!matches(`${name} ${extra}`)) continue;
     if (!isRendered(el)) continue;
     const score = (name.toLowerCase() === q ? 10 : name.toLowerCase().startsWith(q) ? 5 : 1) + (interactive ? 2 : 0);
     scored.push({ el, score, line: `${r} "${name}"${extra && !name ? ` (${collapse(extra, 60)})` : ''}` });
   }
-  // Text-only matches (non-interactive content) as a fallback.
+  // Text-only matches (non-interactive content) as a fallback: the innermost elements holding the text.
   if (scored.length === 0 && !wantRole) {
     for (const el of walkElements(document.body)) {
-      if (el.children.length > 3 || isOwnUi(el)) continue;
-      const t = (el as HTMLElement).innerText?.toLowerCase();
-      if (!t || !t.includes(q) || t.length > 400 || !isRendered(el)) continue;
-      scored.push({ el, score: 0, line: `text “${collapse((el as HTMLElement).innerText, 160)}”` });
+      if (NOT_TEXT.has(el.tagName.toLowerCase()) || isOwnUi(el)) continue;
+      if (!matches(el.textContent ?? '') || [...el.children].some((c) => !NOT_TEXT.has(c.tagName.toLowerCase()) && matches(c.textContent ?? ''))) continue;
+      const text = (el as HTMLElement).innerText ?? '';
+      if (!matches(text) || !isRendered(el)) continue;
+      scored.push({ el, score: 0, line: `text “${excerpt(text, query)}”` });
       if (scored.length >= limit) break;
     }
   }
   return scored
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map((s) => ({ ref: refs.refFor(s.el), line: s.line }));
+    .map((s) => {
+      // Found on its own, "Save card" hides that the card holder is still missing.
+      const empty = emptyFieldsOf(s.el).slice(0, 5);
+      const note = empty.length ? ` – still empty in its form: ${empty.map((f) => `[${refs.refFor(f)}] ${describeElement(f)}`).join(', ')}` : '';
+      return { ref: refs.refFor(s.el), line: s.line + note };
+    });
 }
 
 export function selectionInfo(): { text: string; context: string } | null {

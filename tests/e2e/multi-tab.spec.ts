@@ -1,6 +1,18 @@
 import { configure, expect, tabIdOf, test } from './fixtures';
 
 test.describe('multi-tab tasks', () => {
+  test('go_back returns to the page the task left, although the user never clicked on it', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page1.html`);
+    const ws = await context.newPage();
+    await ws.goto(`chrome-extension://${extensionId}/workspace/index.html?tab=${await tabIdOf(sw, page)}`);
+    await ws.getByLabel('Instruction').fill(`Go there and back: ${server.url}/page2.html`);
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Back on: Page One')).toBeVisible({ timeout: 20_000 });
+    expect(page.url()).toBe(`${server.url}/page1.html`);
+  });
+
   test('a task opens a grouped tab, routes refs to it and lists its tabs', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server);
     const page = await context.newPage();

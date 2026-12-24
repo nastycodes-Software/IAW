@@ -41,6 +41,24 @@ export async function waitForTabLoad(tabId: number, timeoutMs = 20_000): Promise
 }
 
 /**
+ * One step back in the tab's history. chrome.tabs.goBack acts like the back
+ * button, which skips pages the user never interacted with – such as the one a
+ * task started on. history.back() does not skip; it needs a scriptable page.
+ */
+async function historyBack(tabId: number, before: string | undefined): Promise<void> {
+  const ran = await chrome.scripting.executeScript({ target: { tabId }, func: () => history.back() }).then(
+    () => true,
+    () => false,
+  );
+  if (!ran) return void (await chrome.tabs.goBack(tabId).catch(() => undefined));
+  // The navigation starts later than the call returns.
+  for (const until = Date.now() + 1500; Date.now() < until; await sleep(100)) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url !== before || tab.status === 'loading') return;
+  }
+}
+
+/**
  * Makes sure the content bootstrap is running in a frame of the tab. The top
  * frame may lack it (pages opened before install/update); subframes only get
  * it on demand, when a task looks into them.
@@ -248,6 +266,7 @@ export interface TabToolHostOptions {
 
 const BROWSER_ONLY = new Set(['navigate', 'go_back', 'screenshot', 'find', 'open_tab', 'list_tabs', 'switch_tab', 'close_tab']);
 const MAX_TASK_TABS = 8;
+const MAX_ROLE_LIST = 12;
 
 const tabLabel = (key: number) => `t${key}`;
 
@@ -417,9 +436,25 @@ export class TabToolHost implements ToolHost {
         log.debug('find in frame failed', { frameId: frame.frameId, err });
       }
     }
-    if (lines.length === 0) return res.result;
+    if (lines.length === 0) {
+      if (!args.role || !args.query) return res.result;
+      // Models guess roles ("text", "label"): a wrong one must not read as "not on the page".
+      const any = await this.find(tab, { query: args.query });
+      return /^\[/.test(any.output)
+        ? { ...any, output: `(No ${JSON.stringify(args.role)} matches; other elements that do:)\n${any.output}` }
+        : await this.findByRole(tab, args, any);
+    }
     const shown = lines.slice(0, MAX_FIND_MATCHES);
     return { ok: true, output: shown.join('\n'), summary: tn(shown.length, '{n} match', '{n} matches') };
+  }
+
+  /** A query like "h1" or "main heading" names a kind of element, not its text: lists the elements of the role. */
+  private async findByRole(tab: TaskTab, args: Record<string, unknown>, nothing: ToolResult): Promise<ToolResult> {
+    const all = await this.find(tab, { role: args.role });
+    if (!/^\[/.test(all.output)) return nothing;
+    const lines = all.output.split('\n');
+    const more = lines.length > MAX_ROLE_LIST ? `\n(${lines.length - MAX_ROLE_LIST} more)` : '';
+    return { ...all, output: `(No element contains the text ${JSON.stringify(args.query)}. Elements with role ${JSON.stringify(args.role)}:)\n${lines.slice(0, MAX_ROLE_LIST).join('\n')}${more}` };
   }
 
   /** The attached files an upload_file call names. */
@@ -681,7 +716,7 @@ export class TabToolHost implements ToolHost {
       }
       case 'go_back': {
         const before = (await chrome.tabs.get(tab.id)).url;
-        await chrome.tabs.goBack(tab.id).catch(() => undefined);
+        await historyBack(tab.id, before);
         const loaded = await waitForTabLoad(tab.id);
         if (loaded.url === before) return { ok: false, output: 'Could not go back – there is no previous page in this tab.', summary: t('No history') };
         await ensureContentScript(tab.id).catch(() => undefined);

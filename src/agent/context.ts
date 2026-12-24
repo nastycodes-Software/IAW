@@ -3,13 +3,21 @@ import { OBSERVATION_TOOLS } from './toolDefs';
 
 const STALE_NOTE = '[Earlier page observation omitted to save context – it is outdated. Observe again if you need it.]';
 
+/** Pages whose latest outline is kept beyond `keepObservations`. */
+const KEEP_PAGES = 4;
+
+/** URL of the page an outline shows (get_page puts it on a line of its own at the top). */
+const outlineUrl = (m: ChatMessage): string | undefined =>
+  m.role === 'tool' && m.name === 'get_page' && !m.isError && typeof m.content === 'string' ? /^URL: (\S+)/m.exec(m.content.slice(0, 1000))?.[1] : undefined;
+
 const textLength = (c: string | ContentPart[]) =>
   typeof c === 'string' ? c.length : c.reduce((n, p) => n + (p.type === 'text' ? p.text.length : 1000), 0);
 
 /**
  * Produces the message list sent to the model:
  * - keeps only the latest `keepObservations` page observations in full
- *   (with `staleBatch` > 1, older ones are omitted in batches, so the
+ *   and the latest outline of each of the last few pages, so a task can compare
+ *   pages (with `staleBatch` > 1, older ones are omitted in batches, so the
  *   conversation prefix stays identical for several steps and a provider's
  *   prompt cache keeps hitting),
  * - keeps only the most recent image,
@@ -27,12 +35,19 @@ export function prepareMessages(messages: ChatMessage[], opts: { keepObservation
   const stale = Math.floor(Math.max(0, total - keep) / batch) * batch;
   let observations = 0;
   let imageSeen = false;
+  const pages = new Set<string>();
+  // An outline of one container does not stand in for the whole page.
+  const scopes = new Map(out.flatMap((m) => (m.role === 'assistant' ? (m.toolCalls ?? []).map((c) => [c.id, String(c.arguments.scope ?? '')] as const) : [])));
   for (let i = out.length - 1; i >= 0; i--) {
     const m = out[i]!;
     if (m.role !== 'tool') continue;
     if (OBSERVATION_TOOLS.has(m.name)) {
       observations++;
-      if (total - observations < stale) {
+      const scope = scopes.get(m.toolCallId) ?? '';
+      const url = scope === '' || /^t\d+$/.test(scope) ? outlineUrl(m) : undefined;
+      const latestOfPage = url !== undefined && !pages.has(url) && pages.size < KEEP_PAGES;
+      if (url !== undefined) pages.add(url);
+      if (total - observations < stale && !latestOfPage) {
         out[i] = { ...m, content: STALE_NOTE };
         continue;
       }

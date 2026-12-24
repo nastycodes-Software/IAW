@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AnthropicClient, anthropicUsage, markCacheBreakpoint, toAnthropicMessages } from '../../src/providers/anthropic';
-import { OllamaClient } from '../../src/providers/ollama';
+import { OllamaClient, toOllamaMessages } from '../../src/providers/ollama';
 import { OpenAIClient, toOpenAIMessages } from '../../src/providers/openai';
 import { parseToolCalls, withPromptedTools } from '../../src/providers/promptedTools';
 import { createModelClient, isToolsUnsupportedError, resolveCapabilities, testConnection } from '../../src/providers/registry';
@@ -205,14 +205,21 @@ describe('Ollama adapter', () => {
     expect(ev[2]).toMatchObject({ type: 'done', stopReason: 'tool_calls', usage: { inputTokens: 3, outputTokens: 4 } });
     expect(calls[0]!.url).toBe('http://localhost:11434/api/chat');
     // Always sends num_ctx: Ollama's 2–4k default silently cut the user's request away.
-    expect(calls[0]!.body.options).toEqual({ temperature: 0.2, num_ctx: 16_384 });
+    expect(calls[0]!.body.options).toEqual({ temperature: 0.2, num_predict: 4096, num_ctx: 16_384 });
+  });
+
+  it('keeps tool calls visible to chat templates that render either text or calls', () => {
+    const call = { id: 'c1', name: 'click', arguments: { ref: 'e9' } };
+    const out = toOllamaMessages(undefined, [{ role: 'assistant', content: 'Clicking now.', toolCalls: [call] }, { role: 'assistant', content: 'Done.' }], false);
+    expect(out[0]).toEqual({ role: 'assistant', content: '', thinking: 'Clicking now.', tool_calls: [{ function: { name: 'click', arguments: { ref: 'e9' } } }] });
+    expect(out[1]).toEqual({ role: 'assistant', content: 'Done.' });
   });
 
   it('sends a configured context window as num_ctx', async () => {
     const { fetch, calls } = mockFetch([() => streamResponse([JSON.stringify({ message: { content: 'ok' }, done: true })])]);
     const client = new OllamaClient({ baseUrl: 'http://localhost:11434', capabilities: caps, fetch });
     await collect(client.stream({ model: 'llama', messages: [{ role: 'user', content: 'x' }], contextWindow: 32_768 }));
-    expect(calls[0]!.body.options).toEqual({ num_ctx: 32_768 });
+    expect(calls[0]!.body.options).toEqual({ num_predict: 4096, num_ctx: 32_768 });
   });
 
   it('explains a 403 as a rejected extension origin', async () => {
@@ -285,11 +292,13 @@ describe('registry', () => {
   });
 
   it('tests connections end-to-end', async () => {
-    const { fetch } = mockFetch([
+    const { fetch, calls } = mockFetch([
       () => new Response(JSON.stringify({ data: [{ id: 'm' }] })),
       () => streamResponse(sse([{ choices: [{ delta: { content: 'ready' } }] }], { done: true })),
     ]);
     const r = await testConnection(cfg('openai-compatible'), { fetch });
+    // Reasoning models think first: a tiny limit left no tokens for the reply.
+    expect(Object.values(calls[1]!.body)).toContain(1024);
     expect(r.ok).toBe(true);
     expect(r.models).toEqual(['m']);
     expect(r.message).toContain('ready');

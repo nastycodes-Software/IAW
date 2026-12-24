@@ -25,19 +25,19 @@ export const PAGE_TOOLS: ToolSpec[] = [
     parameters: {
       type: 'object',
       properties: {
-        scope: { type: 'string', description: 'Optional ref of a container to restrict the outline to.' },
+        scope: { type: 'string', description: 'Leave out to see the whole page (the usual case). Only to look closer at one container or iframe: its ref, copied from an earlier result.' },
         full_page: { type: 'boolean', description: 'Include content outside the viewport (default true).' },
       },
     },
   },
   {
     name: 'find',
-    description: 'Find elements by visible text, label, placeholder or role. Returns matching refs. Cheaper than get_page on large pages.',
+    description: 'Search the whole page (also what is scrolled out of view, and iframes) for controls by label or placeholder, or for any text. Returns refs, for text with the passage around it. Cheaper than get_page on large pages.',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Text to search for (case-insensitive).' },
-        role: { type: 'string', description: 'Optional role filter, e.g. button, link, textbox, checkbox.' },
+        query: { type: 'string', description: 'One or two words as they would appear on the page (case-insensitive).' },
+        role: { type: 'string', description: 'Optional filter for controls: button, link, textbox, checkbox, … Leave out when searching for text.' },
       },
       required: ['query'],
     },
@@ -64,7 +64,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
         ref,
         text: { type: 'string' },
         append: { type: 'boolean', description: 'Append instead of replacing (default false).' },
-        submit: { type: 'boolean', description: 'Press Enter afterwards (may submit a form).' },
+        submit: { type: 'boolean', description: 'Press Enter afterwards, to run a search or send a chat message. Leave it out while filling in a form: click its submit button once at the end.' },
       },
       required: ['ref', 'text'],
     },
@@ -133,7 +133,7 @@ export const PAGE_TOOLS: ToolSpec[] = [
 export const BROWSER_TOOLS: ToolSpec[] = [
   {
     name: 'navigate',
-    description: 'Open an http(s) URL in the current tab and wait for it to load.',
+    description: 'Open an http(s) URL in the current tab and wait for it to load. The current page is replaced: to keep it open, or when the user asks for a new tab, use open_tab.',
     parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
   },
   {

@@ -225,7 +225,7 @@ function ProviderEditor({ initial, isNew, onDone }: { initial: ProviderConfig; i
             onChange={(e) => set({ params: { ...draft.params, temperature: e.target.value === '' ? undefined : Number(e.target.value) } })}
           />
         </Field>
-        <Field label={t('Max output tokens')} htmlFor="pmax" hint={t('Empty = default (4096 for Anthropic).')}>
+        <Field label={t('Max output tokens')} htmlFor="pmax" hint={t('Empty = default (4096 for Anthropic and Ollama).')}>
           <Input
             id="pmax"
             type="number"

@@ -23,8 +23,14 @@ npm test
 ## Browser tests
 
 ```powershell
-$env:IAW_BROWSER = "brave"; npm run test:e2e
+$env:IAW_BROWSER = "brave"; npm run test:e2e   # PowerShell
 ```
+
+```bash
+IAW_BROWSER=brave npm run test:e2e              # Linux, macOS
+```
+
+`node_modules` contains platform-specific binaries: after moving the project to another operating system, run `npm ci` once.
 
 Each test starts a fresh persistent browser profile, loads `dist/` as an extension and drives it like a user would.
 
@@ -41,7 +47,9 @@ Each test starts a fresh persistent browser profile, loads `dist/` as an extensi
 
 | Variable | Effect |
 | --- | --- |
-| `IAW_OLLAMA_MODEL=qwen3:8b` | Runs `live-ollama.spec.ts`: connection, page Q&A, a full form task with approval, against a real Ollama model |
+| `IAW_OLLAMA_MODEL=qwen3:8b` | Runs `live-ollama.spec.ts` against a real Ollama model: connection, page Q&A and a full form task with approval, the last two with native and with prompted tools |
+| `IAW_OLLAMA_MODEL=qwen3:8b` | Also runs `live-tasks.spec.ts`: harder tasks (iframes, tabs, dialogs, a long page, injection, declining), judged by the state of the page. Small models vary: use `--repeat-each=3` and compare pass rates |
+| `IAW_LIVE_LOG=<file>` | Appends every tool call and answer of `live-tasks.spec.ts` to a file |
 | `IAW_OLLAMA_URL` | Ollama base URL (default `http://localhost:11434`) |
 | `IAW_REAL_SITES=1` | Snapshot size and quality on live websites (Wikipedia, GitHub) |
 | `SHOTS_DIR=<dir>` | Captures overlay, workspace and settings screenshots in light and dark themes |
@@ -57,7 +65,7 @@ Live tests depend on network access and on model behaviour, so they are not part
 | Variable | Effect |
 | --- | --- |
 | `IAW_BROWSER=brave` | Use the installed Brave (headless *new*) |
-| `IAW_BRAVE_PATH` | Explicit path to `brave.exe` |
+| `IAW_BRAVE_PATH` | Explicit path to the Brave executable (the usual places on Windows, Linux and macOS are found automatically) |
 | *(unset)* | Playwright Chromium. Install it once with `npx playwright install chromium` |
 | `HEADED=1` | Show the browser window |
 

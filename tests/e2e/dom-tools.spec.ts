@@ -67,6 +67,51 @@ test.describe('page tools in a real browser', () => {
     expect(await page.evaluate(() => (window as unknown as { __submitted: unknown }).__submitted)).toEqual({ name: 'Grace Hopper', email: 'grace@example.com', country: 'fr', news: true });
   });
 
+  test('type_text judges the field a wrapper stands for', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    await page.evaluate(() => (document.body.innerHTML = '<form aria-label="Unlock" onsubmit="return false"><input type="password" aria-label="PIN"><button>Unlock</button></form>'));
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    const form = /\[(e\d+)\] form/.exec(snap)![1]!;
+    const pf = await tool(sw, page, 'type_text', { ref: form, text: '1234', submit: true }, true);
+    expect(pf.preflight).toMatchObject({ target: expect.stringContaining('PIN'), submitsForm: true, facts: { inputType: 'password', formHasPassword: true } });
+  });
+
+  test('type_text with submit does not send a half-filled form', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const submitted = () => page.evaluate(() => (window as unknown as { __submitted?: unknown }).__submitted);
+    const snap = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(snap, 'textbox', 'Full name'), text: 'Ada' });
+
+    // Every required field is filled, but country and newsletter still follow.
+    const email = { ref: refIn(snap, 'textbox', 'Email'), text: 'ada@example.com', submit: true };
+    expect((await tool(sw, page, 'type_text', email, true)).preflight).toMatchObject({ submitHeld: true, submitsForm: false });
+    const held = await tool(sw, page, 'type_text', email);
+    expect(held.result!.output).toMatch(/Field value is now "ada@example\.com"[^]*NOT submitted[^]*combobox "Country"[^]*then click \[e\d+\] button "Create account" once/);
+    expect(await submitted()).toBeUndefined();
+
+    // Nothing left after the password: typing and submitting a login works as before.
+    await page.evaluate(() => {
+      document.body.innerHTML = '<form onsubmit="this.nextElementSibling.textContent = \'Signed in\'; return false"><input aria-label="User"><input type="password" aria-label="Password"><button>Sign in</button></form><p role="status"></p>';
+    });
+    const login = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(login, 'textbox', 'User'), text: 'ada', submit: true });
+    await expect(page.locator('p')).toHaveText('');
+    await tool(sw, page, 'type_text', { ref: refIn(login, 'textbox', 'Password'), text: 'pw', submit: true });
+    await expect(page.locator('p')).toHaveText('Signed in');
+
+    // Searches run at once, whatever filters the form has.
+    await page.evaluate(() => {
+      document.body.innerHTML = '<form role="search" onsubmit="this.nextElementSibling.textContent = \'Results\'; return false"><input aria-label="Query"><select aria-label="Category"><option>All</option></select><button>Go</button></form><p role="status"></p>';
+    });
+    const search = (await tool(sw, page, 'get_page')).result!.output;
+    await tool(sw, page, 'type_text', { ref: refIn(search, 'textbox', 'Query'), text: 'lamp', submit: true });
+    await expect(page.locator('p')).toHaveText('Results');
+  });
+
   test('press_key Enter submits forms like a real keyboard', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();
@@ -110,6 +155,18 @@ test.describe('page tools in a real browser', () => {
     expect(res.result!.output).toMatch(/no longer on the page/);
   });
 
+  test('get_page with an unknown scope shows the whole page and says so', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/form.html`);
+    const res = await tool(sw, page, 'get_page', { scope: 'e12' });
+    expect(res.result!.ok).toBe(true);
+    expect(res.result!.output).toMatch(/no element "e12"[^]*button "Create account"/);
+    // Actions stay strict.
+    const click = await tool(sw, page, 'click', { ref: 'e12' });
+    expect(click.result).toMatchObject({ ok: false, output: expect.stringContaining('Unknown ref "e12"') });
+  });
+
   test('occluded elements are detected', async ({ context, sw, server }) => {
     await configure(sw, server);
     const page = await context.newPage();
@@ -135,6 +192,44 @@ test.describe('page tools in a real browser', () => {
     expect(waited.result!.ok).toBe(true);
     const missing = await tool(sw, page, 'wait_for', { text: 'never appears', seconds: 0.5 });
     expect(missing.result!.ok).toBe(false);
+  });
+
+  test('find reaches text in long paragraphs and ignores spacing', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page2.html`);
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.textContent = `${'The harbour was quiet. '.repeat(40)}The lighthouse keeper was Marguerite Oduya.${' The tide came in.'.repeat(40)}`;
+      document.body.append(p);
+    });
+    const text = (await tool(sw, page, 'find', { query: 'lighthouse keeper' })).result!.output;
+    expect(text).toMatch(/^\[e\d+\] text “….*lighthouse keeper was Marguerite Oduya\..*…”$/);
+    await page.goto(`${server.url}/card.html`);
+    expect((await tool(sw, page, 'find', { query: 'cardholder', role: 'textbox' })).result!.output).toMatch(/^\[e\d+\] textbox "Card holder"$/);
+    expect((await tool(sw, page, 'find', { query: 'save' })).result!.output).toMatch(/^\[e\d+\] button "Save card" – still empty in its form: \[e\d+\] textbox "Card holder"$/);
+    // Typing alone does not save: the result names the button that does.
+    const typed = await tool(sw, page, 'type_text', { ref: refIn((await tool(sw, page, 'get_page')).result!.output, 'textbox', 'Card holder'), text: 'Ada' });
+    expect(typed.result!.output).toMatch(/only entered[^]*click \[e\d+\] button "Save card" once/);
+    const entered = await tool(sw, page, 'type_text', { ref: refIn((await tool(sw, page, 'get_page')).result!.output, 'textbox', 'Card holder'), text: 'Ada', submit: true });
+    expect(entered.result!.output).toMatch(/Enter was pressed, but nothing happened[^]*button "Save card"/);
+  });
+
+  test('the outline of a large page still names controls outside the viewport', async ({ context, sw, server }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page2.html`);
+    await page.evaluate(() => {
+      const p = document.createElement('p');
+      p.textContent = 'Long text. '.repeat(20);
+      for (let i = 0; i < 90; i++) document.body.append(p.cloneNode(true));
+      document.body.insertAdjacentHTML('beforeend', '<button>Subscribe</button><a href="#x">Far link</a>');
+    });
+    const out = (await tool(sw, page, 'get_page')).result!.output;
+    expect(out).toMatch(/Large page[^]*Controls outside the viewport[^]*\[e\d+\] button "Subscribe"/);
+    expect(out).not.toContain('Far link');
+    const click = await tool(sw, page, 'click', { ref: refIn(out, 'button', 'Subscribe') });
+    expect(click.result!.ok).toBe(true);
   });
 
   test('injection text is present in observations (and flagged by the agent layer)', async ({ context, sw, server }) => {

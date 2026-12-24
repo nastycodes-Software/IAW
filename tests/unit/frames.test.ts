@@ -33,6 +33,8 @@ describe('frame-aware refs', () => {
     expect(tabOfRef(undefined)).toBeUndefined();
     expect(targetTab({ ref: 't4.e1' })).toBe(4);
     expect(targetTab({ scope: 't4.f2.e1' })).toBe(4);
+    expect(targetTab({ scope: 't1' })).toBe(1);
+    expect(targetTab({ scope: 'main' })).toBeUndefined();
     expect(targetTab({})).toBeUndefined();
   });
 

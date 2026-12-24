@@ -191,6 +191,9 @@ export interface ConnectionTestResult {
   models?: string[];
 }
 
+/** Enough for a reasoning model to think before its one-word reply; others stop after the word. */
+const TEST_MAX_TOKENS = 1024;
+
 /** Lists models (if supported) and sends a tiny completion to verify the full path. */
 export async function testConnection(config: ProviderConfig, opts: CreateClientOptions & { model?: string; signal?: AbortSignal } = {}): Promise<ConnectionTestResult> {
   const started = Date.now();
@@ -210,7 +213,7 @@ export async function testConnection(config: ProviderConfig, opts: CreateClientO
       };
     }
     let reply = '';
-    for await (const ev of client.stream({ model, messages: [{ role: 'user', content: 'Reply with the single word: ready' }], maxTokens: 16, signal: opts.signal })) {
+    for await (const ev of client.stream({ model, messages: [{ role: 'user', content: 'Reply with the single word: ready' }], maxTokens: TEST_MAX_TOKENS, signal: opts.signal })) {
       if (ev.type === 'text') reply += ev.delta;
     }
     return { ok: true, message: t('Connected – {model} replied “{reply}”.', { model, reply: reply.trim().slice(0, 40) || t('(empty)') }), latencyMs: Date.now() - started, models };

@@ -1,10 +1,10 @@
 import { localizeTarget, msg, t, tn } from '../shared/i18n';
 import type { PageToolResponse, ToolPreflight, ToolResult } from '../shared/tools';
 import type { FileAttachment, TrustedAction } from '../shared/tools';
-import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
-import { elementFacts } from './dom/facts';
+import { ActionError, click, currentValue, enterSubmitsForm, formOf, hover, pressKey, resolveEditable, scroll, selectOption, setChecked, trustedInputNote, typeText, uploadFiles, useTrustedInput } from './dom/actions';
+import { elementFacts, formButton, openFieldsBeforeSubmit } from './dom/facts';
 import { frameToken } from './dom/frames';
-import { describeEffects, pageState, withEffects, type Effects } from './dom/observe';
+import { hasVisibleEffect, describeEffects, pageState, withEffects, type Effects } from './dom/observe';
 import { armDialogs, describeDialogs, disarmDialogs, keepDialogsAnswered, lastDialogText, takeDialogs } from './dom/dialogs';
 import type { RefRegistry } from './dom/refs';
 import { collapse, deepActiveElement, describeElement } from './dom/semantics';
@@ -60,6 +60,26 @@ function resolveRef(env: PageToolEnv, args: Record<string, unknown>, required = 
   return { el: res.el, note: res.recovered ? `(Note: ${ref} was re-rendered by the page and has been re-located.)\n` : '' };
 }
 
+function editableOrSelf(el: Element): Element {
+  try {
+    return resolveEditable(el);
+  } catch {
+    return el; // not a text field: executing the tool reports it
+  }
+}
+
+/**
+ * The container get_page is restricted to. Small models invent a scope on their
+ * first call; reading is harmless, so an unknown ref shows the whole page
+ * instead of costing a step. Actions never fall back like this.
+ */
+function resolveScope(env: PageToolEnv, ref: string): { el?: Element; note: string } {
+  if (/^\s*t\d+\s*$/.test(ref)) return { note: '' }; // a tab handle: the background already chose the tab
+  const res = env.refs.resolve(ref);
+  if ('error' in res) return { note: `(Note: there is no element ${JSON.stringify(ref)}, so scope was ignored and everything is shown.)\n` };
+  return resolveRef(env, { ref })!;
+}
+
 export async function preflightTool(env: PageToolEnv, name: string, args: Record<string, unknown>): Promise<ToolPreflight> {
   const pf: ToolPreflight = { pageUrl: location.href };
   const ref = str(args.ref);
@@ -73,12 +93,15 @@ export async function preflightTool(env: PageToolEnv, name: string, args: Record
     delegateIfFrame(el, args, []);
   }
   if (args.accept_dialog === true) pf.dialogText = lastDialogText();
+  // Typing into a label or wrapper lands in its field: judge the field, or a password or a submission would go unnoticed.
+  if (el && name === 'type_text') el = editableOrSelf(el);
   if (el) {
     pf.target = describeElement(el);
     pf.facts = elementFacts(el);
     if (name === 'press_key' || name === 'type_text') {
       const key = str(args.key)?.toLowerCase();
-      pf.submitsForm = (name === 'type_text' ? args.submit === true : key === 'enter' || key === 'return') && enterSubmitsForm(el);
+      if (name === 'type_text' && args.submit === true && openFieldsBeforeSubmit(el)) pf.submitHeld = true;
+      pf.submitsForm = !pf.submitHeld && (name === 'type_text' ? args.submit === true : key === 'enter' || key === 'return') && enterSubmitsForm(el);
     }
   }
   return pf;
@@ -120,7 +143,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
   dialogAnswer = { accept: args.accept_dialog === true, text: str(args.dialog_text) };
   switch (name) {
     case 'get_page': {
-      const scope = str(args.scope) ? resolveRef(env, { ref: args.scope }) : null;
+      const scope = str(args.scope) ? resolveScope(env, str(args.scope)!) : null;
       delegateIfFrame(scope?.el, args, ['scope']);
       const snap = snapshot(env.refs, { scope: scope?.el, fullPage: args.full_page !== false, redactValues: env.redactValues(), maxChars: env.embedded?.maxChars });
       const summary = snap.truncated
@@ -129,7 +152,7 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       if (env.embedded) {
         // self.origin is the inherited origin for srcdoc/about:blank frames (location.origin says "null").
         const head = `(frame content from ${self.origin === 'null' ? 'an opaque (sandboxed) origin' : self.origin})`;
-        return { ok: true, output: `${head}\n${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + 1 })) };
+        return { ok: true, output: `${head}\n${scope?.note ?? ''}${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + (scope?.note ? 2 : 1) })) };
       }
       const sel = selectionInfo();
       const prefix = `${pageHeader()}\n${sel ? `Selected text: “${collapse(sel.text, 300)}”\n` : ''}\n${scope?.note ?? ''}`;
@@ -137,8 +160,8 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       return { ok: true, output: `${prefix}${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + offset })) };
     }
     case 'find': {
-      const query = str(args.query);
-      if (!query) throw new ToolInputError('Missing "query".');
+      const query = str(args.query) ?? '';
+      if (!query.trim() && !str(args.role)) throw new ToolInputError('Missing "query".');
       const matches = findElements(env.refs, query, str(args.role));
       if (matches.length === 0) return { ok: true, output: `No elements matching "${query}". Try a different wording, get_page, or scroll.`, summary: t('No matches') };
       return { ok: true, output: matches.map((m) => `[${m.ref}] ${m.line}`).join('\n'), summary: tn(matches.length, '{n} match', '{n} matches') };
@@ -174,13 +197,15 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const value = str(args.text);
       if (value === undefined) throw new ToolInputError('Missing "text".');
       let field: HTMLElement | null = null;
-      const { text } = await act(
+      const held = args.submit === true ? openFieldsBeforeSubmit(editableOrSelf(el)) : null;
+      const submit = args.submit === true && !held;
+      const { text, effects } = await act(
         env,
         el,
         t('Type into {target}', { target: localizeTarget(describeElement(el)) }),
         async () => {
           field = await typeText(el, value, args.append === true);
-          if (args.submit === true) await pressKey('Enter', field);
+          if (submit) await pressKey('Enter', field);
         },
         false,
       );
@@ -188,13 +213,23 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       const actual = f && f.isConnected ? currentValue(f) : null;
       const isPassword = f instanceof HTMLInputElement && f.type === 'password';
       const expected = args.append === true ? null : value;
-      const matches = actual === null || expected === null || actual.trim() === expected.trim() || args.submit === true;
+      const matches = actual === null || expected === null || actual.trim() === expected.trim() || submit;
       const shown = isPassword ? `[hidden, ${actual?.length ?? 0} chars]` : JSON.stringify(collapse(actual ?? '', 300));
       const verdict = actual === null ? 'The field is no longer on the page.' : `Field value is now ${shown}.`;
       const warn = matches ? '' : '\nWARNING: the field value differs from the requested text – the page may have reformatted or rejected the input.';
+      // Small models take typing for the whole job ("code applied"): name the button that finishes it.
+      const enterDidNothing = submit && !hasVisibleEffect(effects) && !effects.announcements.length;
+      const button = submit && !enterDidNothing ? null : formButton(f ?? el);
+      const finish = button ? `click [${env.refs.refFor(button)}] ${describeElement(button)} once` : '';
+      const heldNote = held
+        ? `\nThe form was NOT submitted: it has other fields (${held.fields.slice(0, 6).join(', ')}${held.fields.length > 6 ? ', …' : ''}). Fill in those the task needs, then ${finish}.`
+        : finish
+          ? `\n${enterDidNothing ? 'Enter was pressed, but nothing happened: the text is only entered.' : 'The text is only entered.'} If the task wants it submitted, saved or applied, ${finish} when the fields are filled.`
+          : '';
       return {
         ok: matches,
-        output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${text ? `\n${text}` : ''}`,
+        output: `${note}Typed into ${describeElement(f ?? el)}. ${verdict}${warn}${heldNote}${text ? `\n${text}` : ''}`,
+        ...(button ? { unfinished: { field: describeElement(f ?? el), button: describeElement(button), ref: env.refs.refFor(button) } } : {}),
         summary: matches ? tn(value.length, 'Typed {n} character', 'Typed {n} characters') : t('Value differs after typing'),
       };
     }

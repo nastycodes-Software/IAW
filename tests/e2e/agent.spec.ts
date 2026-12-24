@@ -118,6 +118,16 @@ test.describe('agent end-to-end (mock model, real browser)', () => {
     expect(page.url()).toBe(`${server.url}/page2.html`);
   });
 
+  test('find lists the elements of a role when the query names the kind of element', async ({ context, sw, server, extensionId }) => {
+    await configure(sw, server);
+    const page = await context.newPage();
+    await page.goto(`${server.url}/page2.html`);
+    const ws = await openWorkspace(page, extensionId, await tabIdOf(sw, page));
+    await ws.getByLabel('Instruction').fill('Name the headings');
+    await ws.getByLabel('Instruction').press('Enter');
+    await expect(ws.getByText('Found: Welcome to page two')).toBeVisible({ timeout: 20_000 });
+  });
+
   test('stale refs after re-render are recovered during a task', async ({ context, sw, server, extensionId }) => {
     await configure(sw, server);
     const page = await context.newPage();
