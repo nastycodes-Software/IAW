@@ -160,8 +160,8 @@ export async function runPageTool(env: PageToolEnv, name: string, args: Record<s
       return { ok: true, output: `${prefix}${snap.text || '(no visible content)'}`, summary, frames: snap.frames.map((f) => ({ ...f, line: f.line + offset })) };
     }
     case 'find': {
-      const query = str(args.query);
-      if (!query) throw new ToolInputError('Missing "query".');
+      const query = str(args.query) ?? '';
+      if (!query.trim() && !str(args.role)) throw new ToolInputError('Missing "query".');
       const matches = findElements(env.refs, query, str(args.role));
       if (matches.length === 0) return { ok: true, output: `No elements matching "${query}". Try a different wording, get_page, or scroll.`, summary: t('No matches') };
       return { ok: true, output: matches.map((m) => `[${m.ref}] ${m.line}`).join('\n'), summary: tn(matches.length, '{n} match', '{n} matches') };

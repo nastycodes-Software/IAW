@@ -155,6 +155,18 @@ describe('context management', () => {
     expect((msgs[2] as { content: string }).content).toBe('OLD');
   });
 
+  it('keeps the latest outline of each page, so pages can be compared across tabs', () => {
+    const page = (id: string, url: string, text: string) => [asst([id, 'get_page']), tool(id, 'get_page', `Tab: t1\nURL: ${url}\n${text}`)];
+    const find = (id: string) => [asst([id, 'find']), tool(id, 'find', 'No elements')];
+    const msgs = [{ role: 'user', content: 'compare' } as ChatMessage, ...page('1', 'https://a.test/', 'A old'), ...page('2', 'https://a.test/', 'A new'), asst(['s', 'get_page']), tool('s', 'get_page', 'URL: https://a.test/\nA part'), ...find('3'), ...page('4', 'https://b.test/', 'B'), ...find('5')];
+    const scoped = msgs.find((m) => m.role === 'assistant' && m.toolCalls?.[0]?.id === 's') as Extract<ChatMessage, { role: 'assistant' }>;
+    scoped.toolCalls![0]!.arguments = { scope: 'e4' };
+    const text = prepareMessages(msgs, { keepObservations: 2 }).map((m) => String(m.content)).join('\n');
+    expect(text).toContain('A new');
+    expect(text).toContain('\nB');
+    expect(text).not.toContain('A old');
+  });
+
   it('restates the user task after the latest tool result', () => {
     const msgs: ChatMessage[] = [
       { role: 'user', content: 'Rename the repo to IAW\n\n[Invocation context]\nCurrent page: https://github.com/x/iaw' },
@@ -564,10 +576,17 @@ describe('AgentRuntime', () => {
     expect(question.model.requests).toHaveLength(2);
   });
 
-  it('shows one final answer when the completion check confirms it', async () => {
-    const { rt, state } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'Both done.' }, { text: 'Both are done.' }]);
-    await rt.run('Open it and close it');
-    expect(state().timeline.filter((i) => i.kind === 'assistant').map((i) => i.kind === 'assistant' && i.text)).toEqual(['Both are done.']);
+  it.each([
+    ['COMPLETE', ['The headings are A and B.']],
+    ['**Complete.**', ['The headings are A and B.']],
+    ['Correction: they are A and C.', ['Correction: they are A and C.']],
+    // Seen with qwen3: this remark once took the place of the answer itself.
+    ['Listed above.', ['The headings are A and B.', 'Listed above.']],
+  ])('never loses the answer to the completion check (reply "%s")', async (reply, shown) => {
+    const { rt, state } = setup([{ calls: [{ name: 'click', arguments: { ref: 'e1' } }] }, { text: 'The headings are A and B.' }, { text: reply }]);
+    await rt.run('Open it and tell me the headings');
+    expect(state().status).toBe('completed');
+    expect(state().timeline.flatMap((i) => (i.kind === 'assistant' ? [i.text] : []))).toEqual(shown);
   });
 
   it('does not ask the user again for an action they declined', async () => {

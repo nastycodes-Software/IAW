@@ -17,7 +17,7 @@
    - **Execute.** The action runs, and its observed effect is returned ([DOM layer](dom-layer.md#effect-verification)).
 4. **Verify.** Results state what actually changed. The system prompt forbids claiming success without evidence, and results that report *no visible change* say so explicitly.
 
-The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit. A reply with neither text nor tool calls is not an answer: the model is asked again, and after three empty replies in a row the run fails and can be retried. Before accepting a final answer after actions, IAW holds the task against the work once: when text was entered whose form button was never clicked, or when the task has several instructions and the model made no plan. It does not ask after the user declined an action. The confirmed answer replaces the first one in the timeline. An action the user declined is refused without another prompt until their next message.
+The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit. A reply with neither text nor tool calls is not an answer: the model is asked again, and after three empty replies in a row the run fails and can be retried. Before accepting a final answer after actions, IAW holds the task against the work once: when text was entered whose form button was never clicked, or when the task has several instructions and the model made no plan. It does not ask after the user declined an action. If nothing is left to do, the first answer stands; a corrected answer takes its place, and a shorter remark is only added. An action the user declined is refused without another prompt until their next message.
 
 ## Tools
 
@@ -43,7 +43,7 @@ Tool definitions live in `src/agent/toolDefs.ts`. Each one has a human-readable 
 
 `prepareMessages` (`src/agent/context.ts`) runs before every model call:
 
-- Only the latest two page observations are kept in full. Older ones are replaced with a short note. With providers that cache prompts, this happens in batches of four, so the history stays identical for several steps ([ADR 0012](../adr/0012-cache-friendly-context-and-token-budgets.md)).
+- Only the latest two page observations are kept in full, plus the latest outline of each of the last four pages, so a task can compare pages across tabs. Older ones are replaced with a short note. With providers that cache prompts, this happens in batches of four, so the history stays identical for several steps ([ADR 0012](../adr/0012-cache-friendly-context-and-token-budgets.md)).
 - Above a budget of about 150k characters, the oldest tool outputs are shrunk.
 - `repairToolResults` ensures every tool call has a matching result, as providers require, even after a cancel or a crash.
 - Images are kept only for the most recent screenshot.
