@@ -175,7 +175,7 @@ describe('context management', () => {
 
 // ---------------- runtime ----------------
 
-type Turn = { text?: string; calls?: Omit<ToolCall, 'id'>[] } | Error;
+type Turn = { text?: string; calls?: Omit<ToolCall, 'id'>[]; stop?: 'max_tokens' } | Error;
 
 class ScriptedModel implements ModelClient {
   capabilities = { streaming: true, toolCalling: true, vision: false, modelDiscovery: false };
@@ -190,7 +190,7 @@ class ScriptedModel implements ModelClient {
     if (t instanceof Error) throw t;
     if (t.text) for (const part of t.text.match(/.{1,5}/gs) ?? []) yield { type: 'text', delta: part };
     for (const [i, c] of (t.calls ?? []).entries()) yield { type: 'tool_call', call: { id: `c${this.requests.length}_${i}`, ...c } };
-    yield { type: 'done', stopReason: t.calls?.length ? 'tool_calls' : 'end', usage: { inputTokens: 10, outputTokens: 2 } };
+    yield { type: 'done', stopReason: t.stop ?? (t.calls?.length ? 'tool_calls' : 'end'), usage: { inputTokens: 10, outputTokens: 2 } };
   }
 }
 
@@ -534,6 +534,41 @@ describe('AgentRuntime', () => {
     await rt.run('x');
     expect(state().status).toBe('completed');
     expect(model.requests).toHaveLength(3);
+  });
+
+  it('asks again after an empty reply instead of reporting the task as done', async () => {
+    const { rt, model, state } = setup([{ calls: [{ name: 'get_page', arguments: {} }] }, {}, { text: ' \n' }, { text: 'The heading is “Hello”.' }]);
+    await rt.run('What is the heading?');
+    expect(state().status).toBe('completed');
+    expect(model.requests).toHaveLength(4);
+    const msgs = model.requests[2]!.messages;
+    expect(String(msgs.at(-1)!.content)).toMatch(/^\[Automatic check by IAW[^]*last reply was empty/);
+    // The empty reply itself is not kept in the conversation.
+    expect(msgs.filter((m) => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('fails, and can be retried, when the model only sends empty replies', async () => {
+    const { rt, model, state } = setup([{}, {}, {}, { text: 'Here I am.' }]);
+    await rt.run('x');
+    expect(model.requests).toHaveLength(3);
+    expect(state().status).toBe('failed');
+    expect(state().error).toMatch(/only empty responses/);
+    await rt.retry();
+    expect(state().status).toBe('completed');
+  });
+
+  it('says so when the model runs out of tokens before it answers', async () => {
+    const { rt, state } = setup([{ stop: 'max_tokens' }, { stop: 'max_tokens' }, { stop: 'max_tokens' }]);
+    await rt.run('x');
+    expect(state().status).toBe('failed');
+    expect(state().error).toMatch(/ran out of tokens before it answered/);
+  });
+
+  it('keeps an answer already given when the follow-up about the open plan stays empty', async () => {
+    const { rt, model, state } = setup([{ calls: [{ name: 'update_plan', arguments: { steps: [{ text: 'A', status: 'pending' }] } }] }, { text: 'I need your login first.' }, {}, {}, {}]);
+    await rt.run('x');
+    expect(model.requests).toHaveLength(5);
+    expect(state().status).toBe('completed');
   });
 
   it('does not continue a plan left open by an earlier turn', async () => {

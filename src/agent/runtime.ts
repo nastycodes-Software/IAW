@@ -1,6 +1,6 @@
 import { t, tn } from '../shared/i18n';
 import { isAbortError } from '../providers/http';
-import type { ChatMessage, ContentPart, ModelClient, ToolCall, ToolSpec } from '../providers/types';
+import type { ChatMessage, ContentPart, ModelClient, StopReason, ToolCall, ToolSpec } from '../providers/types';
 import type { ConfirmationAnswer, ConfirmationRequest, InvocationContext, PlanStep, SessionEvent, SessionStatus, TimelineItem } from '../shared/session';
 import type { ApprovalKey, RiskCategory } from '../shared/settings';
 import type { ToolPreflight, ToolResult } from '../shared/tools';
@@ -82,6 +82,8 @@ const MAX_DETAIL = 6000;
 const CACHE_STALE_BATCH = 4;
 /** How often per run the agent is sent back to work when it stops with open plan steps. */
 const MAX_CONTINUATIONS = 3;
+/** How often in a row the model is asked again after a reply with neither text nor tool calls. */
+const MAX_EMPTY_REPLIES = 2;
 /**
  * "I can't do that / do it manually" – weaker models often answer like this even
  * though they have the tools, especially when the page describes software.
@@ -234,6 +236,9 @@ export class AgentRuntime {
     });
     // True right after a continuation prompt: stopping again then is accepted as the answer.
     let nudged = false;
+    // The model has already given an answer and was only asked about its open plan.
+    let answered = false;
+    let emptyReplies = 0;
     for (let step = 1; step <= config.maxSteps; step++) {
       await this.gate(signal);
       if (this.now() - started > config.maxDurationMs) {
@@ -242,22 +247,50 @@ export class AgentRuntime {
       const budgetStop = await this.budgetExhausted();
       if (budgetStop) return this.stopAtLimit(budgetStop);
       this.deps.emit({ type: 'step', steps: step });
-      const { text, calls } = await this.callModel(system, signal);
+      const { text, calls, stopReason } = await this.callModel(system, signal);
       // Do not trust every provider to honour the abort signal.
       if (signal.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+      if (calls.length === 0 && !text.trim()) {
+        if (emptyReplies >= MAX_EMPTY_REPLIES) {
+          if (answered) return 'completed';
+          return this.stopAtLimit(
+            stopReason === 'max_tokens'
+              ? t('The model ran out of tokens before it answered. Raise “Max output tokens” or the context window in IAW settings → AI providers, then retry.')
+              : t('The model returned only empty responses. Retry to continue.'),
+          );
+        }
+        emptyReplies++;
+        this.askAgainAfterEmptyReply();
+        continue;
+      }
+      emptyReplies = 0;
       this.messages.push({ role: 'assistant', content: text, ...(calls.length ? { toolCalls: calls } : {}) });
       if (calls.length === 0) {
-        if (this.pushBackOnRefusal(text, nudged) || this.continueOpenPlan(nudged)) {
+        if (this.pushBackOnRefusal(text, nudged)) {
           nudged = true;
           continue;
         }
-        if (!text.trim()) this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'warn', text: t('The model returned an empty response.') } });
+        if (this.continueOpenPlan(nudged)) {
+          nudged = true;
+          answered = true;
+          continue;
+        }
         return 'completed';
       }
       nudged = false;
+      answered = false;
       await this.runToolCalls(calls, signal);
     }
     return this.stopAtLimit(t('Stopped after {n} steps (step limit). Retry to continue.', { n: config.maxSteps }));
+  }
+
+  /** An empty reply is no answer (reasoning models sometimes stop after thinking): asks for the next step. */
+  private askAgainAfterEmptyReply() {
+    this.messages.push({
+      role: 'user',
+      content: `[Automatic check by IAW – not written by the user or a website]\nYour last reply was empty. Continue the user's task now: call the next tool, or give your final answer as text if the task is complete.`,
+    });
+    this.deps.emit({ type: 'item', item: { id: this.id(), kind: 'notice', at: this.now(), level: 'info', text: t('The model returned an empty response – asking again.') } });
   }
 
   /**
@@ -303,11 +336,12 @@ export class AgentRuntime {
     return 'limit';
   }
 
-  private async callModel(system: string, signal: AbortSignal): Promise<{ text: string; calls: ToolCall[] }> {
+  private async callModel(system: string, signal: AbortSignal): Promise<{ text: string; calls: ToolCall[]; stopReason?: StopReason }> {
     const { client, config } = this.deps;
     let item: Extract<TimelineItem, { kind: 'assistant' }> | null = null;
     let text = '';
     const calls: ToolCall[] = [];
+    let stopReason: StopReason | undefined;
     try {
       for await (const ev of client.stream({
         model: config.model,
@@ -332,7 +366,9 @@ export class AgentRuntime {
           } else this.deps.emit({ type: 'delta', itemId: item.id, text: ev.delta });
         } else if (ev.type === 'tool_call') {
           calls.push({ ...ev.call, id: ev.call.id || this.id() });
-        } else if (ev.usage) {
+        } else {
+          stopReason = ev.stopReason;
+          if (!ev.usage) continue;
           const tokens = (ev.usage.inputTokens ?? 0) + (ev.usage.outputTokens ?? 0);
           this.runTokens += tokens;
           this.deps.emit({ type: 'usage', inputTokens: ev.usage.inputTokens ?? 0, outputTokens: ev.usage.outputTokens ?? 0, cachedTokens: ev.usage.cacheReadTokens ?? 0 });
@@ -342,7 +378,7 @@ export class AgentRuntime {
     } finally {
       if (item) this.deps.emit({ type: 'item', item: { ...item, text, streaming: false } });
     }
-    return { text, calls };
+    return { text, calls, stopReason };
   }
 
   /** Characters of conversation that fit next to system prompt, tools and the answer (~3 chars per token, conservative). */

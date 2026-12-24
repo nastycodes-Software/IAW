@@ -17,7 +17,7 @@
    - **Execute.** The action runs, and its observed effect is returned ([DOM layer](dom-layer.md#effect-verification)).
 4. **Verify.** Results state what actually changed. The system prompt forbids claiming success without evidence, and results that report *no visible change* say so explicitly.
 
-The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit.
+The loop ends when the model answers without tool calls. It also ends on cancellation, or on a limit. A reply with neither text nor tool calls is not an answer: the model is asked again, and after three empty replies in a row the run fails and can be retried.
 
 ## Tools
 
